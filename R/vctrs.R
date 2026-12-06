@@ -27,7 +27,9 @@ method(vec_restore, class_subvec) <- function(x, to, ...) {
 
   if (length(unique_xs) == 1L) {
     # Fast path: all rows reference the same @x
-    return(S7_class(to)(x = unique_xs[[1L]], i = as.integer(x$idx)))
+    out <- S7_class(to)(x = unique_xs[[1L]], i = as.integer(x$idx))
+    # As for `[`, drop furled elements no longer referenced.
+    return(sv_reindex(out, sv_index(out)))
   }
 
   # Multi-source: offset each group's indices so they address into combined_x
@@ -36,7 +38,8 @@ method(vec_restore, class_subvec) <- function(x, to, ...) {
   new_idx     <- as.integer(x$idx) + grp_offsets[grp_id]
   combined_x  <- sv_combine_x(unique_xs)
 
-  S7_class(to)(x = combined_x, i = new_idx)
+  out <- S7_class(to)(x = combined_x, i = new_idx)
+  sv_reindex(out, sv_index(out))
 }
 
 # equality / comparison -------------------------------------------------

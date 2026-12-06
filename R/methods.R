@@ -29,6 +29,8 @@ method(print, class_subvec) <- function(x, max = getOption("max.print"), ...) {
 # ------------------------------------------------------------------------------
 # length<-
 # ------------------------------------------------------------------------------
+# Shortening drops positions (and furled elements no longer referenced);
+# lengthening adds missing (NA) positions.
 #' @exportS3Method base::`length<-` subvec::subvec
 #' @rawNamespace S3method(`length<-`,"subvec::subvec")
 `length<-.subvec::subvec` <- function(x, value) x[seq_len(value)]
@@ -37,16 +39,35 @@ method(print, class_subvec) <- function(x, max = getOption("max.print"), ...) {
 # Subsetting
 # ------------------------------------------------------------------------------
 method(`[`, class_subvec) <- function(x, i, ...) {
-  # The furled vector is shared — just filter the global indices.
-  sv_rebuild(x, sv_get_x(x), sv_index(x)[i, ...], sv_breaks(x))
+  # Subset the global indices, keeping only the furled elements they still
+  # reference (whole elements: within-element positions are relative, so the
+  # sub-elements of a kept element all stay). Out-of-range positions are NA.
+  sv_reindex(x, sv_index(x)[i, ...])
 }
 
 method(`[[`, class_subvec) <- function(x, i, ...) {
   if (length(i) != 1L) {
     cli::cli_abort("{.code [[} requires a single scalar index; use {.code [} for multiple positions.")
   }
-  dec <- sv_decode(x)
-  sv_subindex(x@x, dec$i[i], dec$j[i])
+  at <- sv_locate(sv_index_bare(x)[i], sv_breaks(x))
+  sv_subindex(sv_get_x(x), at$i, at$j)
+}
+
+# ------------------------------------------------------------------------------
+# Missing values, coercion and repetition
+# ------------------------------------------------------------------------------
+# A position is missing when its index is NA (the furled values themselves
+# aren't inspected, which would need materialising them).
+method(is.na, class_subvec) <- function(x) is.na(sv_index(x))
+method(anyNA, class_subvec) <- function(x, recursive = FALSE) {
+  anyNA(sv_index_bare(x))
+}
+
+method(as.character, class_subvec) <- function(x, ...) format(x)
+
+# Repeating positions repeats their indices, sharing the furled vector.
+method(rep, class_subvec) <- function(x, ...) {
+  sv_reindex(x, rep(sv_index(x), ...))
 }
 
 # ------------------------------------------------------------------------------

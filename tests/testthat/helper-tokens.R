@@ -28,3 +28,9 @@ method(c, class_tokens) <- function(..., recursive = FALSE) {
   class_tokens(do.call(c, lapply(list(...), S7_data)))
 }
 
+
+# Furled vectors must be sliceable with vctrs::vec_slice() (subvec drops
+# furled elements no longer referenced).
+method(`[`, class_tokens) <- function(x, i, ...) {
+  class_tokens(S7_data(x)[i])
+}

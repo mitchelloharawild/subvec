@@ -88,6 +88,40 @@ sv_rebuild <- function(sv, x, index, breaks = NULL) {
   out
 }
 
+# Drop furled elements that `idx` doesn't reference and remap `idx` to match.
+# Sub-elements within a kept element are all kept, since `j` is relative to its
+# element.
+#
+# @param x The furled vector.
+# @param idx A bare integer index (may contain NA).
+# @param breaks The breaks of `x`.
+# @return A list with `x`, `idx` and `breaks`.
+sv_compact <- function(x, idx, breaks) {
+  k <- length(breaks) - 1L
+  if (k == 0L) return(list(x = x, idx = idx, breaks = breaks))
+  i <- sv_locate(idx, breaks)$i
+  used <- tabulate(i, nbins = k) > 0L
+  if (all(used)) return(list(x = x, idx = idx, breaks = breaks))
+
+  keep <- which(used)
+  widths <- diff(breaks)
+  new_breaks <- as.integer(cumsum(c(0L, widths[keep])))
+  new_i <- match(i, keep)
+  idx <- as.integer(idx - breaks[i] + new_breaks[new_i])
+  list(x = vec_slice(x, keep), idx = idx, breaks = new_breaks)
+}
+
+# Rebuild `sv` with `index` (into the same furled vector), dropping furled
+# elements no longer referenced.
+sv_reindex <- function(sv, index) {
+  bare <- index
+  attributes(bare) <- NULL
+  cmp <- sv_compact(sv_get_x(sv), as.integer(bare), sv_breaks(sv))
+  layout <- attributes(index)
+  attributes(cmp$idx) <- layout[names(layout) %in% sv_layout_attrs]
+  sv_rebuild(sv, cmp$x, cmp$idx, cmp$breaks)
+}
+
 # ------------------------------------------------------------------------------
 # Entry points for class_subvec
 # ------------------------------------------------------------------------------

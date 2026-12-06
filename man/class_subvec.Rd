@@ -37,6 +37,10 @@ The index is an implementation detail: a subvec is not numeric
 arithmetic on it errors rather than act on the index, and modelling
 functions such as \code{\link[stats:lm]{stats::lm()}} error rather than fit on it.
 
+Subsetting (\code{[}, \code{\link[vctrs:vec_slice]{vctrs::vec_slice()}}) and replacement (\verb{[<-}) drop furled
+elements that are no longer referenced, so \verb{@x} must support
+\code{\link[vctrs:vec_slice]{vctrs::vec_slice()}} (and \code{c()} to combine furled vectors).
+
 Replacing \verb{@x} keeps the global indices, so the new furled vector must have
 at least as many sub-elements as the largest index.
 

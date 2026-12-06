@@ -17,6 +17,10 @@
 #' arithmetic on it errors rather than act on the index, and modelling
 #' functions such as [stats::lm()] error rather than fit on it.
 #'
+#' Subsetting (`[`, [vctrs::vec_slice()]) and replacement (`[<-`) drop furled
+#' elements that are no longer referenced, so `@x` must support
+#' [vctrs::vec_slice()] (and `c()` to combine furled vectors).
+#'
 #' Replacing `@x` keeps the global indices, so the new furled vector must have
 #' at least as many sub-elements as the largest index.
 #'
