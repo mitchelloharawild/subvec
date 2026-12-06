@@ -8,3 +8,5 @@
 
 *.log
 tests/testthat/_problems/
+
+_dev/
