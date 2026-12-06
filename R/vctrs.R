@@ -34,7 +34,7 @@ method(vec_restore, class_subvec) <- function(x, to, ...) {
   grp_widths  <- vapply(unique_xs, function(xi) sum(sv_widths(xi)), integer(1L))
   grp_offsets <- c(0L, cumsum(grp_widths[-length(grp_widths)]))
   new_idx     <- as.integer(x$idx) + grp_offsets[grp_id]
-  combined_x  <- do.call(c, unique_xs)
+  combined_x  <- do.call(base::c, unique_xs)
 
   S7_class(to)(x = combined_x, idx = new_idx)
 }

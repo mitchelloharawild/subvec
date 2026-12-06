@@ -62,7 +62,7 @@ method(c, class_subvec) <- function(..., recursive = FALSE) {
 
   # Combine furled vectors using base c() so no vctrs ptype2 is needed for the
   # inner type.  The inner class is responsible for its own c() method.
-  new_x <- do.call(c, lapply(dots, function(d) d@x))
+  new_x <- do.call(base::c, lapply(dots, function(d) d@x))
 
   # Offset each subvec's global indices by the total width of preceding @x
   total_widths <- vapply(dots, function(d) sum(sv_widths(d@x)), integer(1L))
