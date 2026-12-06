@@ -21,6 +21,6 @@ A character vector of the same length as \code{i} and \code{j}.
 \description{
 \code{sv_subformat()} is an S7 generic used by \code{\link[=unfurl]{unfurl()}}'s \code{format} method to
 produce display strings for each position in a \code{subvec}. The default method
-formats each parent element and appends \verb{[j]} to show the within-element
+formats each parent element and appends \verb{[j]} (omitted when the element has width 1) to show the within-element
 sub-index.
 }

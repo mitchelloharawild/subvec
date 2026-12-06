@@ -29,7 +29,7 @@
 #' @export
 sv_widths <- new_generic("sv_widths", "x")
 
-method(sv_widths, class_list) <- function(x, ...) lengths(x)
+method(sv_widths, class_list) <- function(x, ...) vctrs::list_sizes(x)
 method(sv_widths, class_any)  <- function(x, ...) {
   if (is.null(x)) return(integer(0L))
   cli::cli_abort(
@@ -74,16 +74,35 @@ method(sv_widths, class_any)  <- function(x, ...) {
 #' @export
 sv_subindex <- new_generic("sv_subindex", "x", function(x, i, j, ...) S7_dispatch())
 
-# For a plain list, sv_widths() uses lengths(), so sub-elements are list items.
+# For a list, sv_widths() uses vctrs::list_sizes(), so sub-elements are the
+# vctrs "rows" of each list element (vector elements, data frame rows, ...).
+# Slicing uses vec_slice() and combining uses vec_c(), so classes are kept.
 method(sv_subindex, class_list) <- function(x, i, j, ...) {
-  mapply(function(el, jj) el[[jj]], x[i], j, SIMPLIFY = TRUE)
+  n <- length(i)
+  pieces <- vector("list", n)
+  for (k in seq_len(n)) {
+    pieces[[k]] <- if (is.na(i[[k]])) {
+      # Unknown element: NA of the type of the first element.
+      if (length(x)) vctrs::vec_slice(x[[1L]], NA_integer_) else NA
+    } else {
+      vctrs::vec_slice(x[[i[[k]]]], j[[k]])
+    }
+  }
+  tryCatch(
+    vctrs::vec_c(!!!pieces),
+    vctrs_error_incompatible_type = function(cnd) {
+      # Elements of incompatible types cannot share a vector: keep each
+      # sub-element as a length-1 slice in a list.
+      pieces
+    }
+  )
 }
 
 #' Format sub-elements of a furled vector
 #'
 #' `sv_subformat()` is an S7 generic used by [unfurl()]'s `format` method to
 #' produce display strings for each position in a `subvec`. The default method
-#' formats each parent element and appends `[j]` to show the within-element
+#' formats each parent element and appends `[j]` (omitted when the element has width 1) to show the within-element
 #' sub-index.
 #'
 #' @param x A furled vector (the `@x` slot of a `class_subvec`).
@@ -97,8 +116,33 @@ method(sv_subindex, class_list) <- function(x, i, j, ...) {
 sv_subformat <- new_generic("sv_subformat", "x", function(x, i, j, ...) S7_dispatch())
 
 method(sv_subformat, class_any) <- function(x, i, j, ...) {
-  parent_fmt <- as.character(x)[i]
-  paste0(parent_fmt, "[", j, "]")
+  parent_fmt <- format(x, trim = TRUE, justify = "none")[i]
+  suffix <- ifelse(sv_widths(x)[i] == 1L, "", paste0("[", j, "]"))
+  out <- paste0(parent_fmt, suffix)
+  out[is.na(i) | is.na(j)] <- NA_character_
+  out
+}
+
+# For a list, format the value of each sub-element.
+method(sv_subformat, class_list) <- function(x, i, j, ...) {
+  values <- sv_subindex(x, i, j)
+  fmt_one <- function(v) {
+    if (is.data.frame(v)) {
+      do.call(paste, c(lapply(v, format), sep = " "))
+    } else {
+      paste(format(v, ...), collapse = " ")
+    }
+  }
+  if (is.data.frame(values)) {
+    out <- fmt_one(values)
+  } else if (is.list(values) && !is.object(values)) {
+    out <- vapply(values, fmt_one, character(1L))
+  } else {
+    out <- format(values, ...)
+  }
+  out <- as.character(out)
+  out[is.na(i) | is.na(j)] <- NA_character_
+  out
 }
 
 #' Slice a furled vector to a selection of sub-elements
@@ -123,4 +167,13 @@ method(sv_subformat, class_any) <- function(x, i, j, ...) {
 #'
 #' @export
 sv_subslice <- new_generic("sv_subslice", "x", function(x, i, j, ...) S7_dispatch())
+
+# For a list, each run of i becomes the vec_slice() of that element at j.
+method(sv_subslice, class_list) <- function(x, i, j, ...) {
+  if (length(i) == 0L) return(list())
+  run <- cumsum(c(TRUE, i[-1L] != i[-length(i)]))
+  groups <- split(seq_along(i), run)
+  out <- lapply(groups, function(g) vctrs::vec_slice(x[[i[[g[[1L]]]]]], j[g]))
+  unname(out)
+}
 

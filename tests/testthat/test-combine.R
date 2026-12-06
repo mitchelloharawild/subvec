@@ -13,7 +13,7 @@ test_that("c() combines two subvecs, preserving class and remapping indices", {
   # Materialised values should be the individual characters in order
   expect_equal(format(combined),
                c("ab[1]", "ab[2]", "xyz[1]", "xyz[2]", "xyz[3]",
-                 "p[1]", "qr[1]", "qr[2]"))
+                 "p", "qr[1]", "qr[2]"))
 })
 
 test_that("c() correctly offsets global indices for the second subvec", {
