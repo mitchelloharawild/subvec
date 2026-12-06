@@ -32,3 +32,6 @@ casts and combinations with other types error instead.
 subvalues(unfurl(obj))
 }
 }
+\seealso{
+\code{\link[=sv_apply]{sv_apply()}} to compute on the furled objects instead.
+}

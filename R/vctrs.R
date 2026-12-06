@@ -225,6 +225,8 @@ sv_cast <- function(x, to, ..., x_arg = "", to_arg = "") {
 #' @param ptype Optionally, a prototype to cast the values to with
 #'   [vctrs::vec_cast()].
 #'
+#' @seealso [sv_apply()] to compute on the furled objects instead.
+#'
 #' @return A vector of the size of `x`, of the type returned by
 #'   [sv_subindex()] for the furled vector of `x` (or `ptype`). Missing
 #'   positions are missing.
