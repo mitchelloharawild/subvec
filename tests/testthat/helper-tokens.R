@@ -25,7 +25,7 @@ method(sv_subslice, class_tokens) <- function(x, i, j, ...) {
 }
 
 method(c, class_tokens) <- function(..., recursive = FALSE) {
-  class_tokens(do.call(c, lapply(list(...), S7_data)))
+  class_tokens(do.call(base::c, lapply(list(...), S7_data)))
 }
 
 

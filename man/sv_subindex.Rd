@@ -44,6 +44,6 @@ S7::method(sv_subindex, my_class) <- function(x, i, j, ...) {
 
 }
 \seealso{
-\code{\link[=sv_widths]{sv_widths()}} for the complementary width generic; \code{\link[=subvec]{subvec()}} for
-the constructor; \code{\link[=unfurl]{unfurl()}} to materialise a full subvec.
+\code{\link[=sv_widths]{sv_widths()}} for the complementary width generic; \code{\link[=unfurl]{unfurl()}} to wrap a
+furled vector in a subvec.
 }

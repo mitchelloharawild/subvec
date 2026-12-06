@@ -16,7 +16,7 @@
 #' @return An integer vector of widths, the same length as `x`.
 #'
 #' @seealso [sv_subindex()] for the complementary extractor generic;
-#'   [subvec()] for the constructor.
+#'   [unfurl()] to wrap a furled vector in a subvec.
 #'
 #' @examples
 #' # Implementing sv_widths for a custom class:
@@ -60,8 +60,8 @@ method(sv_widths, class_any)  <- function(x, ...) {
 #' @return A vector of extracted sub-elements. The class of the return value is
 #'   determined by the implementing method.
 #'
-#' @seealso [sv_widths()] for the complementary width generic; [subvec()] for
-#'   the constructor; [unfurl()] to materialise a full subvec.
+#' @seealso [sv_widths()] for the complementary width generic; [unfurl()] to wrap a
+#'   furled vector in a subvec.
 #'
 #' @examples
 #' # Implementing sv_subindex for a custom class:

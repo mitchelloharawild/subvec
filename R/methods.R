@@ -35,7 +35,6 @@ method(print, class_subvec) <- function(x, max = getOption("max.print"), ...) {
 # ------------------------------------------------------------------------------
 # Shortening drops positions (and furled elements no longer referenced);
 # lengthening adds missing (NA) positions.
-#' @exportS3Method base::`length<-` subvec::subvec
 #' @rawNamespace S3method(`length<-`,"subvec::subvec")
 `length<-.subvec::subvec` <- function(x, value) x[seq_len(value)]
 
@@ -105,18 +104,15 @@ method(c, class_subvec) <- function(..., recursive = FALSE) {
 # ------------------------------------------------------------------------------
 # Array helpers
 # ------------------------------------------------------------------------------
-#' @exportS3Method base::as.vector subvec::subvec
 #' @rawNamespace S3method(as.vector,"subvec::subvec")
 `as.vector.subvec::subvec` <- function(x, mode = "any") x
 
-#' @exportS3Method base::`dim<-` subvec::subvec
 #' @rawNamespace S3method(`dim<-`,"subvec::subvec")
 `dim<-.subvec::subvec` <- function(x, value) {
   attr(x, "dim") <- value
   x
 }
 
-#' @exportS3Method base::`dimnames<-` subvec::subvec
 #' @rawNamespace S3method(`dimnames<-`,"subvec::subvec")
 `dimnames<-.subvec::subvec` <- function(x, value) {
   attr(x, "dimnames") <- value

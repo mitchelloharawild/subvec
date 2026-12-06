@@ -36,5 +36,5 @@ S7::method(sv_widths, my_class) <- function(x, ...) {
 }
 \seealso{
 \code{\link[=sv_subindex]{sv_subindex()}} for the complementary extractor generic;
-\code{\link[=subvec]{subvec()}} for the constructor.
+\code{\link[=unfurl]{unfurl()}} to wrap a furled vector in a subvec.
 }

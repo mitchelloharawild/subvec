@@ -49,5 +49,5 @@ test_that("furl() on a zero-length subvec returns zero-length furled vector", {
   sv_empty <- subvec::unfurl(toks)[integer(0L)]
   out      <- subvec::furl(sv_empty)
   expect_equal(length(out), 0L)
-  expect_s3_class(out, "tokens")
+  expect_true(S7::S7_inherits(out, class_tokens))
 })
