@@ -9,7 +9,8 @@ sv_subslice(x, i, j, ...)
 \arguments{
 \item{x}{A furled vector (the \verb{@x} slot of a \code{class_subvec}).}
 
-\item{i}{An integer vector of element indices (contiguous runs guaranteed).}
+\item{i}{An integer vector of element indices (contiguous runs guaranteed;
+never \code{NA}).}
 
 \item{j}{An integer vector of within-element sub-indices.}
 
@@ -22,12 +23,14 @@ A new furled vector of the same class as \code{x}, with
 \description{
 \code{sv_subslice()} is an S7 generic called by \code{\link[=furl]{furl()}} to produce a new
 furled vector containing only the referenced sub-elements, in the order
-they appear in the \code{subvec}. References must be contiguous per element
-(checked by \code{furl()} before dispatch).
+they appear in the \code{subvec}.
 }
 \details{
 The method receives flat \code{i}/\code{j} vectors (same length, one entry per
 \code{subvec} position) and must return a new furled vector whose elements
 correspond to each run of equal \code{i} values, sliced to the positions given
-by the corresponding \code{j} values.
+by the corresponding \code{j} values, in the order given. \code{furl()} sorts the
+positions (stably) so that \code{i} appears in contiguous runs, in order of first
+appearance, and checks that no \verb{(i, j)} pair is repeated or missing before
+dispatch.
 }

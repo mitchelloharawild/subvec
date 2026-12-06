@@ -20,8 +20,18 @@ referenced sub-elements in the order they appear in \code{sv}.
 the internal furled vector \verb{@x} sliced and ordered to match the positions
 referenced by the \code{subvec}. Slicing is delegated to \code{\link[=sv_subslice]{sv_subslice()}}.
 
-References to each furled element must appear in a single contiguous block
-within the \code{subvec}; if they are interleaved an error is raised.
+Positions are grouped by the furled element they refer to, in order of
+first appearance: each group becomes one element of the result, sliced to
+the sub-elements the group refers to, in the order they appear. Positions
+of different furled elements may be interleaved (as after reordering a
+data frame), and a furled element may be reordered within itself.
+
+Positions that can't be represented are an error: a furled element can't
+contain the same sub-element twice, so a \code{subvec} that repeats a position
+(e.g. from \code{\link[=rep]{rep()}}) can't be furled (use \code{\link[vctrs:vec_unique]{vctrs::vec_unique()}} first), and
+missing positions can't be furled (remove them first). The mapping from
+positions to elements of the result is not returned; it is determined by the
+order of first appearance of each furled element.
 }
 \examples{
 \dontrun{

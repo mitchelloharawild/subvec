@@ -50,8 +50,18 @@ method(unfurl, class_subvec) <- function(x, ...) {
 #' the internal furled vector `@x` sliced and ordered to match the positions
 #' referenced by the `subvec`. Slicing is delegated to [sv_subslice()].
 #'
-#' References to each furled element must appear in a single contiguous block
-#' within the `subvec`; if they are interleaved an error is raised.
+#' Positions are grouped by the furled element they refer to, in order of
+#' first appearance: each group becomes one element of the result, sliced to
+#' the sub-elements the group refers to, in the order they appear. Positions
+#' of different furled elements may be interleaved (as after reordering a
+#' data frame), and a furled element may be reordered within itself.
+#'
+#' Positions that can't be represented are an error: a furled element can't
+#' contain the same sub-element twice, so a `subvec` that repeats a position
+#' (e.g. from [rep()]) can't be furled (use [vctrs::vec_unique()] first), and
+#' missing positions can't be furled (remove them first). The mapping from
+#' positions to elements of the result is not returned; it is determined by the
+#' order of first appearance of each furled element.
 #'
 #' @param sv A `class_subvec` object.
 #' @param ... Passed to [sv_subslice()].
@@ -84,16 +94,29 @@ method(furl, class_subvec) <- function(sv, ...) {
   i   <- dec$i
   j   <- dec$j
 
-  # Contiguity check: all references to a given furled element must form a
-  # single unbroken run; interleaved references cannot be represented as a
-  # plain furled-vector slice.
-  runs <- rle(i)
-  if (anyDuplicated(runs$values)) {
+  if (anyNA(i) || anyNA(j)) {
     cli::cli_abort(c(
-      "References to each furled element must be contiguous in {.arg sv}.",
-      x = "Element index {runs$values[anyDuplicated(runs$values)]} appears in more than one run."
+      "Can't {.fn furl} a {.cls subvec} with missing positions.",
+      i = "Missing positions: {which(is.na(i) | is.na(j))}.",
+      i = "Remove them first, e.g. with {.code sv[!is.na(sv)]}."
     ))
   }
 
-  sv_subslice(sv@x, i, j, ...)
+  # A sub-element can appear only once in a furled element.
+  dup <- vctrs::vec_duplicate_detect(data_frame(i = i, j = j))
+  if (any(dup)) {
+    cli::cli_abort(c(
+      "Can't {.fn furl} a {.cls subvec} that refers to a sub-element more than once.",
+      x = "Positions {which(dup)} refer to a sub-element that appears \\
+           more than once in {.arg sv}.",
+      i = "A furled element can't contain the same sub-element twice.",
+      i = "Use {.fn vctrs::vec_unique} to remove repeats, or keep the repeats \\
+           in the {.cls subvec} (e.g. from {.fn rep})."
+    ))
+  }
+
+  # Group positions by furled element, in order of first appearance. Within a
+  # group the sub-elements keep the order they appear in.
+  ord <- order(match(i, unique(i)))
+  sv_subslice(sv@x, i[ord], j[ord], ...)
 }

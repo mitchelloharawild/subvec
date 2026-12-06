@@ -212,16 +212,19 @@ method(sv_subformat, class_list) <- function(x, i, j, ...) {
 #'
 #' `sv_subslice()` is an S7 generic called by [furl()] to produce a new
 #' furled vector containing only the referenced sub-elements, in the order
-#' they appear in the `subvec`. References must be contiguous per element
-#' (checked by `furl()` before dispatch).
+#' they appear in the `subvec`.
 #'
 #' The method receives flat `i`/`j` vectors (same length, one entry per
 #' `subvec` position) and must return a new furled vector whose elements
 #' correspond to each run of equal `i` values, sliced to the positions given
-#' by the corresponding `j` values.
+#' by the corresponding `j` values, in the order given. `furl()` sorts the
+#' positions (stably) so that `i` appears in contiguous runs, in order of first
+#' appearance, and checks that no `(i, j)` pair is repeated or missing before
+#' dispatch.
 #'
 #' @param x A furled vector (the `@x` slot of a `class_subvec`).
-#' @param i An integer vector of element indices (contiguous runs guaranteed).
+#' @param i An integer vector of element indices (contiguous runs guaranteed;
+#'   never `NA`).
 #' @param j An integer vector of within-element sub-indices.
 #' @param ... Additional arguments passed to methods.
 #'
