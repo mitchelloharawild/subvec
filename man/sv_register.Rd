@@ -4,22 +4,50 @@
 \alias{sv_register}
 \title{Register vctrs methods for a subvec subclass}
 \usage{
-sv_register(x, f_ptype2 = sv_ptype2, f_cast = NULL)
+sv_register(x, f_ptype2 = sv_ptype2, f_cast = sv_cast)
 }
 \arguments{
 \item{x}{An S7 class object that extends \link{class_subvec}.}
 
-\item{f_ptype2}{Ptype2 handler. Defaults to \code{sv_ptype2()}.}
+\item{f_ptype2}{The \code{vec_ptype2()} method. The default checks that the
+furled vectors have a common type, and returns a zero-length subvec of the
+more specific class holding the prototype of that type.}
 
-\item{f_cast}{Cast handler (identity cast within the same subvec type).
-Defaults to a function that returns \code{x} unchanged.}
+\item{f_cast}{The \code{vec_cast()} method. The default casts the furled vector of
+\code{x} to the furled type of \code{to}, and gives the result the class (and other
+properties) of \code{to}.}
 }
 \value{
 \code{NULL}, invisibly. Called for its side-effects.
 }
 \description{
-Call \code{sv_register()} inside your package's \code{.onLoad()} to hook a custom
-\code{class_subvec} subclass into the vctrs system. Registers only the specific
-\code{vec_cast} and \code{vec_ptype2} S3 methods needed for \verb{<cls> <-> subvec::subvec}
-and \verb{<cls> <-> <cls>} conversions.
+Call \code{sv_register()} inside your package's \code{.onLoad()} to hook a
+\code{class_subvec} subclass into vctrs. vctrs finds \code{\link[vctrs:vec_ptype2]{vctrs::vec_ptype2()}} and
+\code{\link[vctrs:vec_cast]{vctrs::vec_cast()}} methods by the first class of each argument, so a
+subclass doesn't inherit those of \code{class_subvec}. \code{sv_register()} registers:
+}
+\details{
+\itemize{
+\item \code{vec_ptype2()} between two vectors of the subclass, and between the
+subclass and \link{class_subvec} (both ways). The common type of a subclass and
+\code{class_subvec} is the subclass.
+\item \code{vec_cast()} between two vectors of the subclass, and from the subclass to
+\link{class_subvec} and back.
+}
+
+Subvecs are only combined with and cast to subvecs (see \code{\link[=subvalues]{subvalues()}}), so
+no methods are registered for other types. Unrelated subclasses (neither
+extending the other) are incompatible.
+
+\code{class_subvec} itself has these methods already.
+}
+\examples{
+\dontrun{
+class_myvec <- S7::new_class("myvec", parent = subvec::class_subvec)
+
+.onLoad <- function(libname, pkgname) {
+  S7::methods_register()
+  subvec::sv_register(class_myvec)
+}
+}
 }

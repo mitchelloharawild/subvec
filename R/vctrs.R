@@ -156,6 +156,7 @@ sv_ptype2 <- function(x, y, ..., x_arg = "", y_arg = "") {
   sv_rebuild(base, furled, integer(), 0L)
 }
 
+#' @method vec_ptype2 subvec::subvec.subvec::subvec
 #' @export
 `vec_ptype2.subvec::subvec.subvec::subvec` <- sv_ptype2
 
@@ -204,13 +205,9 @@ sv_cast <- function(x, to, ..., x_arg = "", to_arg = "") {
   sv_rebuild(to, fx, sv_index(x), breaks)
 }
 
-#' @method vec_cast subvec::subvec
-#' @export
-`vec_cast.subvec::subvec` <- function(x, to, ...) {
-  UseMethod("vec_cast.subvec::subvec", to)
-}
-
-#' @method vec_cast.subvec::subvec subvec::subvec
+# vctrs double-dispatches casts on `vec_cast.<to class>.<x class>` (see
+# sv_register() for subclasses).
+#' @method vec_cast subvec::subvec.subvec::subvec
 #' @export
 `vec_cast.subvec::subvec.subvec::subvec` <- sv_cast
 
