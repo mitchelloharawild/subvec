@@ -243,3 +243,101 @@ method(sv_subslice, class_list) <- function(x, i, j, ...) {
   unname(out)
 }
 
+
+#' Equality of sub-elements of a furled vector
+#'
+#' `sv_subequal()` is an S7 generic that gives the equality proxy of positions
+#' of a `subvec`, used by [vctrs::vec_proxy_equal()] and so by `==`, [unique()],
+#' [duplicated()], [vctrs::vec_match()], [vctrs::vec_unique()] and friends. It
+#' returns an equality proxy (see [vctrs::vec_proxy_equal()]): a vector or data
+#' frame, the same size as `i`, in which equal positions have equal rows.
+#'
+#' The default identifies a position by what it refers to: the equality proxy
+#' of its furled element `i`, and `j`. Sub-elements are often summaries of
+#' their furled element (e.g. the marginals of a multivariate distribution), so
+#' their values aren't compared: the variates of an independent multivariate
+#' normal are different even when their marginals are equal.
+#'
+#' For a list, sub-elements are independent values (as in the vecvec package),
+#' so positions are equal when their values are equal. Values of different
+#' types (by [vctrs::vec_ptype()]) are never equal.
+#'
+#' The proxy must have the same layout (columns and their types) for every
+#' furled vector of a class, as proxies of different `subvec`s are compared.
+#' Missing positions (`NA` in `i` or `j`) must be missing in every column.
+#'
+#' @param x A furled vector (the `@x` slot of a `class_subvec`).
+#' @param i An integer vector of element indices into `x` (may be `NA`).
+#' @param j An integer vector of within-element sub-indices (may be `NA`).
+#' @param ... Additional arguments passed to methods.
+#'
+#' @return An equality proxy (a vector or data frame) of the same size as `i`.
+#'
+#' @export
+sv_subequal <- new_generic("sv_subequal", "x", function(x, i, j, ...) S7_dispatch())
+
+method(sv_subequal, class_any) <- function(x, i, j, ...) {
+  proxy <- sv_bare_proxy(vec_proxy_equal(x, ...))
+  at_i <- vec_slice(proxy, i)
+  # Missing positions are missing in every column.
+  at_j <- j
+  at_j[is.na(i)] <- NA_integer_
+  data_frame(x = at_i, j = at_j, .name_repair = "minimal")
+}
+
+# For a list, positions are equal when their values are equal. As in vecvec,
+# the proxy has a type (numbered in the order types are first seen in the
+# session, the same for every list), numeric and character columns for values
+# of those types, and an object column for other values.
+method(sv_subequal, class_list) <- function(x, i, j, ...) {
+  n <- length(i)
+  type <- rep_len(NA_integer_, n)
+  num <- rep_len(0, n)
+  chr <- rep_len("", n)
+  obj <- rep(list(FALSE), n)
+
+  known <- !is.na(i) & !is.na(j)
+  if (any(known)) {
+    elements <- unique(i[known])
+    element_type <- rep_len(NA_integer_, length(x))
+    for (e in elements) element_type[[e]] <- sv_type_id(vec_ptype(x[[e]]))
+    row_type <- element_type[i]
+    for (g in unique(row_type[known])) {
+      r <- which(known & row_type == g)
+      values <- vctrs::vec_c(!!!sv_list_pieces(x, i[r], j[r]))
+      p <- vec_proxy_equal(values, ...)
+      if (is.data.frame(p) || !typeof(p) %in% c("logical", "integer", "double", "character")) {
+        obj[r] <- vec_chop(p)
+      } else {
+        v <- unclass(p)
+        attributes(v) <- NULL
+        if (is.character(v)) chr[r] <- v else num[r] <- as.double(v)
+      }
+      type[r] <- g
+      miss <- r[vec_detect_missing(p)]
+      known[miss] <- FALSE
+    }
+  }
+
+  # Missing positions and values are missing in every column.
+  miss <- !known
+  type[miss] <- NA_integer_
+  num[miss] <- NA_real_
+  chr[miss] <- NA_character_
+  obj[miss] <- list(NULL)
+  data_frame(type = type, num = num, chr = chr, obj = obj)
+}
+
+# Types are numbered in the order they're first seen in the session; types are
+# the same when their prototypes are identical.
+sv_types <- new.env(parent = emptyenv())
+sv_types$ptypes <- list()
+
+sv_type_id <- function(ptype) {
+  for (k in seq_along(sv_types$ptypes)) {
+    if (identical(sv_types$ptypes[[k]], ptype)) return(k)
+  }
+  id <- length(sv_types$ptypes) + 1L
+  sv_types$ptypes[[id]] <- ptype
+  id
+}

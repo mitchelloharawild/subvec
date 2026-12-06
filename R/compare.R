@@ -19,10 +19,13 @@
 #   proxy of `@x` at `i`.
 # * j: the position of the sub-element within it.
 #
+# (for a list, the proxy has the columns type, num, chr and obj instead, see
+# sv_subequal()).
+#
 # A missing position (NA index) is missing in every column, so
 # vec_detect_missing() finds it and missing positions are equal to each other.
 
-# The proxy (of kind `proxy_fn`) of the furled element and sub-element of each
+# The default equality proxy of positions: the proxy (of kind `proxy_fn`) of the furled element and sub-element of each
 # position of `x`.
 sv_proxy_identity <- function(x, proxy_fn, ...) {
   at <- sv_decode(x)
@@ -47,8 +50,16 @@ sv_bare_proxy <- function(p) {
   p
 }
 
+# How a position is identified for equality is up to the furled class, with
+# sv_subequal(): by default its furled element and sub-element (above); for a
+# list, the value of its sub-element.
 method(vec_proxy_equal, class_subvec) <- function(x, ...) {
-  sv_proxy_identity(x, vec_proxy_equal, ...)
+  furled <- sv_get_x(x)
+  at <- sv_decode(x)
+  if (is.null(furled)) {
+    return(data_frame(x = vec_init(logical(), length(at$i)), j = at$j, .name_repair = "minimal"))
+  }
+  sv_subequal(furled, at$i, at$j, ...)
 }
 
 # Comparing two positions (vec_compare(), and so `<` in vctrs) compares their

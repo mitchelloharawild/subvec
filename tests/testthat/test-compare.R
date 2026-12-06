@@ -84,3 +84,46 @@ test_that("a list sorts by the values of its sub-elements", {
   # Character comes first: it appears first
   expect_equal(order(sv), c(1L, 4L, 3L, 2L))
 })
+
+test_that("positions of a list are equal when their values are equal", {
+  sv <- unfurl(list(1:2, c(1L, 5L)))
+  expect_equal(sv == sv[c(3, 3, 3, 3)], c(TRUE, FALSE, TRUE, FALSE))
+  expect_equal(vctrs::vec_duplicate_detect(sv), c(TRUE, FALSE, TRUE, FALSE))
+  expect_equal(vctrs::vec_unique_loc(sv), c(1L, 2L, 4L))
+  expect_equal(duplicated(sv), c(FALSE, FALSE, TRUE, FALSE))
+  expect_equal(vctrs::vec_match(sv, sv[c(4, 3)]), c(2L, NA, 2L, 1L))
+  expect_length(unique(sv), 3L)
+
+  skip_if_not_installed("vecvec")
+  vv <- vecvec::vecvec(1:2, c(1L, 5L))
+  expect_equal(duplicated(sv), duplicated(vv))
+})
+
+test_that("list values of different types are different", {
+  sv <- unfurl(list(1L, 1, "1", NA, NA_character_, as.Date("1970-01-02")))
+  expect_equal(vctrs::vec_unique_count(sv), 5L)
+  expect_equal(vctrs::vec_unique_loc(sv), c(1L, 2L, 3L, 4L, 6L))
+})
+
+test_that("list values compare across subvecs", {
+  a <- unfurl(list(1:2, letters[1:2]))
+  b <- unfurl(list(c(2L, 9L), c("b", "z"), 1L))
+  expect_equal(vctrs::vec_equal(a[c(2, 4)], b[c(1, 3)]), c(TRUE, TRUE))
+  expect_equal(vctrs::vec_in(a, b), c(TRUE, TRUE, FALSE, TRUE))
+  # positions of a list aren't identified by their furled element
+  expect_equal(vctrs::vec_equal(unfurl(list(1:2))[1], unfurl(list(2:3, 1L))[3]), TRUE)
+  expect_equal(vctrs::vec_equal(unfurl(list(1:2))[1], unfurl(list(1:2, 7L))[1]), TRUE)
+})
+
+test_that("list data frame values compare by value", {
+  sv <- unfurl(list(data.frame(a = 1:2), data.frame(a = c(2L, 1L))))
+  expect_equal(vctrs::vec_duplicate_detect(sv), rep(TRUE, 4))
+})
+
+test_that("MVN positions keep identity semantics", {
+  a <- unfurl(mock_mvn(list(c(0, 0)), list(diag(2))))
+  expect_equal(vctrs::vec_unique_count(a), 2L)
+  expect_equal(vctrs::vec_unique_count(c(a, a)), 2L)
+  expect_true("j" %in% names(vctrs::vec_proxy_equal(a)))
+  expect_false("type" %in% names(vctrs::vec_proxy_equal(a)))
+})
