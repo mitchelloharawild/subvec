@@ -78,6 +78,19 @@ sv_subindex <- new_generic("sv_subindex", "x", function(x, i, j, ...) S7_dispatc
 # vctrs "rows" of each list element (vector elements, data frame rows, ...).
 # Slicing uses vec_slice() and combining uses vec_c(), so classes are kept.
 method(sv_subindex, class_list) <- function(x, i, j, ...) {
+  pieces <- sv_list_pieces(x, i, j)
+  tryCatch(
+    vctrs::vec_c(!!!pieces),
+    vctrs_error_incompatible_type = function(cnd) {
+      # Elements of incompatible types cannot share a vector: keep each
+      # sub-element as a length-1 slice in a list.
+      pieces
+    }
+  )
+}
+
+# The sub-elements of a list at (i, j), each as a length-1 slice.
+sv_list_pieces <- function(x, i, j) {
   n <- length(i)
   pieces <- vector("list", n)
   for (k in seq_len(n)) {
@@ -88,14 +101,64 @@ method(sv_subindex, class_list) <- function(x, i, j, ...) {
       vctrs::vec_slice(x[[i[[k]]]], j[[k]])
     }
   }
-  tryCatch(
+  pieces
+}
+
+#' Order sub-elements of a furled vector
+#'
+#' `sv_suborder()` is an S7 generic that gives the order of positions of a
+#' `subvec`, used by [vctrs::vec_order()], [sort()], [order()], [rank()] and
+#' [xtfrm()]. It returns an order proxy (see [vctrs::vec_proxy_order()]): a
+#' vector or data frame, the same size as `i`, that vctrs can order.
+#'
+#' The default orders positions by their furled elements (by the vctrs order
+#' proxy of `x`, so a furled class that vctrs can't compare, such as a list,
+#' sorts its elements in order of first appearance) and then by `j`, the
+#' position within each element. The values of sub-elements aren't compared,
+#' as they may not be orderable on their own (e.g. the marginals of a
+#' multivariate distribution). Implement a method to order positions by the
+#' values of sub-elements instead.
+#'
+#' For a list, positions are ordered by the values of their sub-elements. When
+#' these have no common type, they are ordered by type (in order of first
+#' appearance) and then by value within each type.
+#'
+#' @param x A furled vector (the `@x` slot of a `class_subvec`).
+#' @param i An integer vector of element indices into `x` (may be `NA`).
+#' @param j An integer vector of within-element sub-indices (may be `NA`).
+#' @param ... Additional arguments passed to methods.
+#'
+#' @return An order proxy (a vector or data frame) of the same size as `i`, in
+#'   which missing positions are missing.
+#'
+#' @export
+sv_suborder <- new_generic("sv_suborder", "x", function(x, i, j, ...) S7_dispatch())
+
+method(sv_suborder, class_any) <- function(x, i, j, ...) {
+  proxy <- sv_bare_proxy(vec_proxy_order(x))
+  data_frame(x = vec_slice(proxy, i), j = j, .name_repair = "minimal")
+}
+
+method(sv_suborder, class_list) <- function(x, i, j, ...) {
+  pieces <- sv_list_pieces(x, i, j)
+  values <- tryCatch(
     vctrs::vec_c(!!!pieces),
-    vctrs_error_incompatible_type = function(cnd) {
-      # Elements of incompatible types cannot share a vector: keep each
-      # sub-element as a length-1 slice in a list.
-      pieces
-    }
+    vctrs_error_incompatible_type = function(cnd) NULL
   )
+  if (!is.null(values)) return(sv_bare_proxy(vec_proxy_order(values)))
+
+  # No common type: order by type (in order of first appearance), then by value
+  # within each type.
+  n <- length(pieces)
+  type <- vec_group_id(lapply(pieces, vec_ptype))
+  rank <- rep(NA_integer_, n)
+  for (g in unique(type)) {
+    r <- which(type == g)
+    rank[r] <- vec_rank(vctrs::vec_c(!!!pieces[r]), ties = "min", incomplete = "na")
+  }
+  type <- as.integer(type)
+  type[is.na(rank)] <- NA_integer_
+  data_frame(type = type, rank = rank)
 }
 
 #' Format sub-elements of a furled vector

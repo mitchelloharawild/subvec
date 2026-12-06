@@ -42,13 +42,6 @@ method(vec_restore, class_subvec) <- function(x, to, ...) {
   sv_reindex(out, sv_index(out))
 }
 
-# equality / comparison -------------------------------------------------
-method(vec_proxy_equal, class_subvec) <- function(x, ...) {
-  dec      <- sv_decode(x)
-  expanded <- sv_subindex(x@x, dec$i, dec$j)
-  data_frame(x = as.list(expanded), na = ifelse(is.na(sv_index_bare(x)), NA, FALSE))
-}
-
 # ptype labels ----------------------------------------------------------
 method(vec_ptype_full, class_subvec) <- function(x, ...) {
   if (is.null(x@x) || length(x@x) == 0L) "subvec"

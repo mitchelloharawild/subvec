@@ -168,10 +168,12 @@ test_that("maths and summaries error", {
   expect_error(stats::median(sv), "median")
 })
 
-test_that("== and != compare values with vctrs", {
+test_that("== and != compare positions with vctrs", {
   sv <- subvec::unfurl(new_tokens(c("ab", "ba")))
   expect_equal(sv == sv, rep(TRUE, 4))
-  expect_equal(sv[1:2] == sv[c(4, 3)], c(TRUE, TRUE))
+  # Sub-elements with equal values in different furled elements are different
+  expect_equal(sv[1:2] == sv[c(4, 3)], c(FALSE, FALSE))
+  expect_equal(sv[1:2] == unfurl(new_tokens("ab")), c(TRUE, TRUE))
   expect_equal(sv[1:2] != sv[3:4], c(TRUE, TRUE))
   expect_equal(sv[c(1, NA)] == sv[c(1, 1)], c(TRUE, NA))
   expect_error(sv == 1, class = "vctrs_error_incompatible_type")

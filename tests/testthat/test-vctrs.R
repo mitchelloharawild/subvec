@@ -124,42 +124,40 @@ test_that("vec_proxy_equal marks identical subvecs as equal", {
   expect_true(all(vctrs::vec_equal(sv1, sv2, na_equal = TRUE)))
 })
 
-test_that("vec_proxy_equal distinguishes subvecs with different content", {
+test_that("vec_proxy_equal distinguishes subvecs with different furled elements", {
   sv1 <- subvec::unfurl(new_tokens(c("ab", "xyz")))
-  sv2 <- subvec::unfurl(new_tokens(c("ab", "xyZ")))  # last char differs
+  sv2 <- subvec::unfurl(new_tokens(c("ab", "xyZ")))  # second element differs
 
   eq <- vctrs::vec_equal(sv1, sv2, na_equal = TRUE)
-  expect_equal(eq, c(TRUE, TRUE, TRUE, TRUE, FALSE))
+  expect_equal(eq, c(TRUE, TRUE, FALSE, FALSE, FALSE))
 })
 
-test_that("vec_proxy_equal treats NA positions as NA", {
+test_that("vec_proxy_equal is missing in every column at NA positions", {
   toks <- new_tokens(c("ab", "xyz"))
   sv   <- subvec::class_subvec(x = toks, i = c(1L, NA_integer_, 3L))
 
   proxy <- vctrs::vec_proxy_equal(sv)
-  expect_true(is.na(proxy$na[2L]))
-  expect_false(proxy$na[1L])
+  expect_true(is.na(proxy$x[2L]))
+  expect_true(is.na(proxy$j[2L]))
+  expect_equal(vctrs::vec_detect_missing(sv), c(FALSE, TRUE, FALSE))
 })
 
-test_that("vec_proxy_equal returns a data frame with x and na columns", {
+test_that("vec_proxy_equal returns a data frame with x and j columns", {
   sv    <- subvec::unfurl(new_tokens(c("ab", "c")))
   proxy <- vctrs::vec_proxy_equal(sv)
 
   expect_true(is.data.frame(proxy))
-  expect_named(proxy, c("x", "na"))
+  expect_named(proxy, c("x", "j"))
+  expect_equal(proxy$j, c(1L, 2L, 1L))
   expect_equal(vctrs::vec_size(proxy), 3L)  # "a", "b", "c"
 })
 
-test_that("vec_equal with na_equal = FALSE: non-NA vs NA position is FALSE", {
-  # When one side has a concrete value and the other is NA (na column = NA in
-  # the proxy), vctrs returns FALSE rather than NA.  NA positions interact
-  # with na_equal properly when BOTH sides are NA (see test below).
+test_that("vec_equal with na_equal = FALSE: non-NA vs NA position is NA", {
   sv1 <- subvec::unfurl(new_tokens("ab"))
   sv2 <- subvec::class_subvec(x = new_tokens("ab"), i = c(1L, NA_integer_))
 
   result <- vctrs::vec_equal(sv1, sv2, na_equal = FALSE)
-  expect_true(result[1L])
-  expect_false(result[2L])  # non-NA vs NA → FALSE (not NA), current behaviour
+  expect_equal(result, c(TRUE, NA))
 })
 
 # --------------------------------------------------------------------------
