@@ -38,7 +38,9 @@ sv_as_value <- function(value) {
   n <- length(idx[i, ...])
   if (n == 0L) return(x)
 
-  value <- sv_as_value(value)
+  # Cast the replacement to the type of `x` (checks the furled types are
+  # compatible, and casts its furled vector).
+  value <- vec_cast(sv_as_value(value), sv_ptype(x), x_arg = "value")
   value_idx <- vec_recycle(sv_index_bare(value), n, x_arg = "value")
 
   x_breaks <- sv_breaks(x)

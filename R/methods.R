@@ -5,12 +5,16 @@
 method(format, class_subvec) <- function(x, ...) {
   if (length(x) == 0L) return(character(0L))
 
-  dec <- sv_decode(x)
-  sv_subformat(x@x, dec$i, dec$j, ...)
+  # sv_subformat() methods needn't handle missing positions.
+  at <- sv_decode(x)
+  out <- rep(NA_character_, length(at$i))
+  ok <- which(!is.na(at$i))
+  if (length(ok)) out[ok] <- sv_subformat(sv_get_x(x), at$i[ok], at$j[ok], ...)
+  out
 }
 
 method(print, class_subvec) <- function(x, max = getOption("max.print"), ...) {
-  furled_cls <- if (!is.null(x@x) && length(x@x) > 0L) class(x@x)[1L] else "?"
+  furled_cls <- if (!is.null(x@x)) class(x@x)[1L] else "?"
   n    <- length(x)
   cat(sprintf("<subvec<%s>[%d]>\n", furled_cls, n))
   shown <- min(n, max)
@@ -75,26 +79,27 @@ method(rep, class_subvec) <- function(x, ...) {
 # ------------------------------------------------------------------------------
 method(c, class_subvec) <- function(..., recursive = FALSE) {
   dots <- rlang::list2(...)
+  dots <- dots[!vapply(dots, is.null, logical(1L))]
   is_sv <- vapply(dots, is_subvec, logical(1L))
   if (!all(is_sv)) {
     cli::cli_abort("All arguments to {.fn c} must be {.cls subvec} objects.")
   }
 
-  # Combine furled vectors with the furled class's own c() method, and offset
-  # each subvec's global indices by the total width of the preceding @x.
-  new_x <- sv_combine_x(lapply(dots, sv_get_x))
-  total_widths <- vapply(dots, function(d) sv_total(sv_breaks(d)), integer(1L))
-  offsets      <- c(0L, cumsum(total_widths[-length(total_widths)]))
+  # The common type: subvec classes must be the same or extend one another,
+  # and furled vectors must have a common type. Each is cast to it (casting
+  # its furled vector), as vctrs would.
+  ptype <- Reduce(vec_ptype2, dots)
+  dots <- lapply(dots, vec_cast, to = ptype)
 
-  new_idx <- unlist(
-    .mapply(
-      function(d, off) sv_index_bare(d) + off,
-      list(dots, offsets),
-      NULL
-    )
+  # Combine furled vectors, and offset each subvec's global indices by the
+  # total width of the preceding furled vectors. The cached breaks are reused,
+  # so sv_widths() isn't called.
+  out <- sv_combine_sources(lapply(dots, sv_get_x), lapply(dots, sv_breaks))
+  idx <- unlist(
+    .mapply(function(d, off) sv_index_bare(d) + off, list(dots, out$offsets), NULL)
   )
 
-  S7_class(dots[[1L]])(x = new_x, i = as.integer(new_idx))
+  sv_rebuild(ptype, out$x, as.integer(idx), out$breaks)
 }
 
 # ------------------------------------------------------------------------------

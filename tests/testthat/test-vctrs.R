@@ -20,8 +20,8 @@ test_that("vec_proxy produces a data frame with x and idx columns", {
   proxy <- vctrs::vec_proxy(sv)
 
   expect_true(is.data.frame(proxy))
-  expect_named(proxy, c("x", "idx"))
-  expect_equal(proxy$idx, 1:5)
+  expect_named(proxy, c("x", "breaks", "i"))
+  expect_equal(proxy$i, 1:5)
   expect_identical(proxy$x[[1L]], sv@x)
 })
 
@@ -49,7 +49,7 @@ test_that("vec_proxy encodes each position as its global cumsum index", {
   sv    <- subvec::unfurl(new_tokens(c("a", "bc")))
   proxy <- vctrs::vec_proxy(sv)
 
-  expect_equal(proxy$idx, c(1L, 2L, 3L))
+  expect_equal(proxy$i, c(1L, 2L, 3L))
 })
 
 # --------------------------------------------------------------------------

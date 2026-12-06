@@ -65,16 +65,22 @@ sv_locate <- function(idx, breaks) {
   list(i = i, j = as.integer(j))
 }
 
-# Combine a list of furled vectors, as c() does for subvecs. NULL (the furled
+# Combine a list of furled vectors, as c() does for subvecs (with vec_c()). NULL (the furled
 # vector of an empty prototype) is dropped, so it doesn't strip the class of
 # the others.
 sv_combine_x <- function(xs) {
   xs <- xs[!vapply(xs, is.null, logical(1L))]
   if (length(xs) == 0L) return(NULL)
   if (length(xs) == 1L) return(xs[[1L]])
-  # Base c() so no vctrs ptype2 is needed for the furled type: the furled class
-  # is responsible for its own c() method.
-  do.call(base::c, unname(xs))
+  xs <- unname(xs)
+  # Callers check that the furled vectors have a common type (see
+  # sv_furled_ptype2()). Classes vctrs can't combine (e.g. without vctrs
+  # methods) are combined by their own c() method.
+  tryCatch(
+    vec_c(!!!xs),
+    vctrs_error_incompatible_type = function(cnd) do.call(base::c, xs),
+    vctrs_error_scalar_type = function(cnd) do.call(base::c, xs)
+  )
 }
 
 # A subvec like `sv` (same class and other attributes, e.g. of subclasses) with

@@ -1,81 +1,207 @@
-
 # vctrs compatibility methods for class_subvec
 
-# proxy / restore -------------------------------------------------------
+# ------------------------------------------------------------------------------
+# proxy / restore
+# ------------------------------------------------------------------------------
+#
+# The proxy is a data frame with a row per position:
+#
+# * x: the furled vector of the subvec the row came from (every row of one
+#   subvec refers to the same object, so this is cheap).
+# * breaks: its cached breaks (see sv_breaks()), so restoring never calls
+#   sv_widths().
+# * i: the global index of the position into that furled vector.
+#
+# vctrs slices and combines these rows (after casting all subvecs to their
+# common type, which casts their furled vectors to a common furled type), so
+# restoring groups rows by the furled vector they refer to, offsets the indices
+# of each group past the furled vectors of earlier groups, and combines those
+# furled vectors. Rows initialised by vctrs (e.g. with vec_init()) hold NULL in
+# `x` and `breaks` and NA in `i`.
+
 method(vec_proxy, class_subvec) <- function(x, ...) {
-  data_frame(
-    x   = list(x@x),
-    idx = sv_index_bare(x)
+  i <- sv_index_bare(x)
+  n <- length(i)
+  new_data_frame(
+    list(
+      x = rep(list(sv_get_x(x)), n),
+      breaks = rep(list(sv_breaks(x)), n),
+      i = i
+    ),
+    n = n
   )
 }
 
 method(vec_restore, class_subvec) <- function(x, to, ...) {
   if (is_subvec(x)) return(x)
-  if (vec_size(x) == 0L) return(S7_class(to)())
+  idx <- x$i
+  if (length(idx) == 0L) return(sv_ptype(to))
 
-  xs <- x$x  # list column: each of n rows holds a reference to its source @x
+  # Group rows by the furled vector they refer to (the same object, so cheap
+  # to compare), keeping groups in order of first appearance. Equal but
+  # distinct objects are separate groups, which is still valid.
+  sources <- x$x
+  addrs <- vapply(sources, rlang::obj_address, character(1L))
+  first <- which(!duplicated(addrs))
+  grp <- match(addrs, addrs[first])
 
-  # Group rows by which @x object they reference.  Because the proxy recycles
-  # a single-element list column, all rows from the same source share the same
-  # R object, so obj_address() gives an O(n) identity-based grouping without
-  # repeated identical() calls.  Identical-but-distinct objects are treated as
-  # separate groups (still valid; just stores @x twice).
-  addrs     <- vapply(xs, rlang::obj_address, character(1L))
-  uniq_pos  <- which(!duplicated(addrs))
-  unique_xs <- xs[uniq_pos]
-  grp_id    <- match(addrs, addrs[uniq_pos])
-
-  if (length(unique_xs) == 1L) {
-    # Fast path: all rows reference the same @x
-    out <- S7_class(to)(x = unique_xs[[1L]], i = as.integer(x$idx))
-    # As for `[`, drop furled elements no longer referenced.
-    return(sv_reindex(out, sv_index(out)))
+  # Rows without a furled vector are missing positions (e.g. from vec_init())
+  # and have no sub-elements to offset past.
+  furled <- sources[first]
+  has_x <- !vapply(furled, is.null, logical(1L))
+  if (!any(has_x)) {
+    # Missing positions only: keep the furled type of `to`.
+    return(sv_rebuild(to, sv_furled_ptype(to), idx, 0L))
   }
 
-  # Multi-source: offset each group's indices so they address into combined_x
-  grp_widths  <- vapply(unique_xs, function(xi) sv_total(sv_compute_breaks(xi)), integer(1L))
-  grp_offsets <- c(0L, cumsum(grp_widths[-length(grp_widths)]))
-  new_idx     <- as.integer(x$idx) + grp_offsets[grp_id]
-  combined_x  <- sv_combine_x(unique_xs)
+  breaks <- x$breaks[first]
+  for (g in which(has_x)) {
+    breaks[[g]] <- breaks[[g]] %||% sv_compute_breaks(furled[[g]])
+  }
+  out <- sv_combine_sources(furled[has_x], breaks[has_x])
+  offset <- rep(0L, length(furled))
+  offset[has_x] <- out$offsets
+  idx <- idx + offset[grp]
 
-  out <- S7_class(to)(x = combined_x, i = new_idx)
-  sv_reindex(out, sv_index(out))
+  cmp <- sv_compact(out$x, idx, out$breaks)
+  sv_rebuild(to, cmp$x, cmp$idx, cmp$breaks)
 }
 
-# ptype labels ----------------------------------------------------------
+# Combine furled vectors (with their breaks) for a combined subvec. The indices
+# of the subvec with the `k`th furled vector are offset by `offsets[k]`.
+sv_combine_sources <- function(furled, breaks) {
+  totals <- vapply(breaks, sv_total, integer(1L))
+  offsets <- as.integer(cumsum(c(0L, totals)))
+  all_breaks <- c(
+    list(0L),
+    .mapply(function(b, off) b[-1L] + off, list(breaks, offsets[-length(offsets)]), NULL)
+  )
+  list(
+    x = sv_combine_x(furled),
+    breaks = as.integer(unlist(all_breaks)),
+    offsets = offsets[-length(offsets)]
+  )
+}
+
+# ------------------------------------------------------------------------------
+# ptype labels
+# ------------------------------------------------------------------------------
 method(vec_ptype_full, class_subvec) <- function(x, ...) {
-  if (is.null(x@x) || length(x@x) == 0L) "subvec"
-  else paste0("sv<", vec_ptype_full(x@x), ">")
+  furled <- sv_get_x(x)
+  if (is.null(furled)) "subvec" else paste0("sv<", vec_ptype_full(furled), ">")
 }
 method(vec_ptype_abbr, class_subvec) <- function(x, ...) {
-  if (is.null(x@x) || length(x@x) == 0L) "sv"
-  else paste0("sv<", vec_ptype_abbr(x@x), ">")
+  furled <- sv_get_x(x)
+  if (is.null(furled)) "sv" else paste0("sv<", vec_ptype_abbr(furled), ">")
 }
 
-# ptype2 / cast helpers ------------------------------------------------
-sv_ptype2 <- function(x, y, ...) {
+# ------------------------------------------------------------------------------
+# Prototypes
+# ------------------------------------------------------------------------------
+#
+# The prototype of a subvec is a zero-length subvec of its class whose furled
+# vector is the zero-length prototype of its furled vector (or NULL, for a
+# subvec of no furled type, which is compatible with any). Two subvecs have a
+# common type when one's class is the other's or extends it (the result has the
+# more specific class), and their furled vectors have a common type.
+
+# The zero-length prototype of the furled vector of a subvec (NULL if none).
+sv_furled_ptype <- function(x) {
+  furled <- sv_get_x(x)
+  if (is.null(furled)) NULL else vec_slice(furled, 0L)
+}
+
+# A zero-length subvec like `x`, holding the prototype of its furled vector.
+sv_ptype <- function(x) {
+  sv_rebuild(x, sv_furled_ptype(x), integer(), 0L)
+}
+
+# The common type of two furled vectors. Like vctrs' own combining, vectors of
+# the same class without vctrs methods are compatible.
+sv_furled_ptype2 <- function(fx, fy, x, y, x_arg = "", y_arg = "") {
+  tryCatch(
+    vec_ptype2(fx, fy),
+    vctrs_error_incompatible_type = function(cnd) {
+      if (identical(class(fx), class(fy))) return(vec_slice(fx, 0L))
+      stop_incompatible_type(
+        x, y,
+        x_arg = x_arg, y_arg = y_arg,
+        details = paste0(
+          "Their furled vectors have incompatible types <",
+          vec_ptype_full(fx), "> and <", vec_ptype_full(fy), ">."
+        )
+      )
+    }
+  )
+}
+
+# The common type of two subvecs.
+sv_ptype2 <- function(x, y, ..., x_arg = "", y_arg = "") {
   if (!is_subvec(x) || !is_subvec(y)) {
-    vctrs::stop_incompatible_type(x, y, ...)
+    stop_incompatible_type(x, y, x_arg = x_arg, y_arg = y_arg)
   }
-  # Build an empty prototype directly — no need to actually combine, which
-  # would recurse back through the c() method.  The inner @x carries the type
-  # information; zero indices mean no data is ever accessed.
-  S7_class(x)(x = x@x, i = integer())
+  # The more specific class, if one extends the other.
+  base <- if (all(class(x) %in% class(y))) {
+    y
+  } else if (all(class(y) %in% class(x))) {
+    x
+  } else {
+    stop_incompatible_type(
+      x, y,
+      x_arg = x_arg, y_arg = y_arg,
+      details = "Neither subvec class extends the other."
+    )
+  }
+  furled <- sv_furled_ptype2(sv_get_x(x), sv_get_x(y), x, y, x_arg, y_arg)
+  sv_rebuild(base, furled, integer(), 0L)
 }
 
 #' @export
 `vec_ptype2.subvec::subvec.subvec::subvec` <- sv_ptype2
 
-sv_cast_to <- function(x, to, ...) {
-  # Materialise the subvec and forward to the target type's cast.
-  dec    <- sv_decode(x)
-  result <- sv_subindex(x@x, dec$i, dec$j)
-  vctrs::vec_cast(result, to, ...)
-}
+# ------------------------------------------------------------------------------
+# Casting
+# ------------------------------------------------------------------------------
+#
+# A subvec casts to a subvec type by casting its furled vector to the furled
+# type of `to` (keeping the index), and taking the class of `to`.
+#
+# There are no casts between a subvec and other types. Casting a subvec to the
+# type of its sub-elements would materialise them (e.g. the marginals of a
+# multivariate distribution) and lose what they refer to, so it is explicit:
+# see subvalues().
 
-sv_cast_from <- function(x, to, ...) {
-  # No sensible default for casting an arbitrary type into a subvec.
-  vctrs::stop_incompatible_cast(x, to, ...)
+sv_cast <- function(x, to, ..., x_arg = "", to_arg = "") {
+  if (!is_subvec(x) || !is_subvec(to)) {
+    stop_incompatible_cast(x, to, x_arg = x_arg, to_arg = to_arg)
+  }
+  fx <- sv_get_x(x)
+  fto <- sv_get_x(to)
+  breaks <- sv_breaks(x)
+  if (!is.null(fto)) {
+    new <- if (is.null(fx)) {
+      vec_slice(fto, 0L)
+    } else {
+      tryCatch(
+        vec_cast(fx, fto, x_arg = x_arg, to_arg = to_arg),
+        vctrs_error_incompatible_type = function(cnd) {
+          # Same class without vctrs methods (see sv_furled_ptype2())
+          if (identical(class(fx), class(fto))) return(fx)
+          stop_incompatible_cast(
+            x, to,
+            x_arg = x_arg, to_arg = to_arg,
+            details = paste0(
+              "Can't cast its furled vector of type <", vec_ptype_full(fx),
+              "> to <", vec_ptype_full(fto), ">."
+            )
+          )
+        }
+      )
+    }
+    if (!identical(new, fx)) breaks <- sv_compute_breaks(new)
+    fx <- new
+  }
+  sv_rebuild(to, fx, sv_index(x), breaks)
 }
 
 #' @method vec_cast subvec::subvec
@@ -86,5 +212,49 @@ sv_cast_from <- function(x, to, ...) {
 
 #' @method vec_cast.subvec::subvec subvec::subvec
 #' @export
-`vec_cast.subvec::subvec.subvec::subvec` <- function(x, to, ...) x
+`vec_cast.subvec::subvec.subvec::subvec` <- sv_cast
 
+#' The values of the sub-elements of a subvec
+#'
+#' `subvalues()` materialises the value of the sub-element at each position of
+#' a subvec, with [sv_subindex()]. For a subvec of multivariate distributions,
+#' these are the marginal distributions of its variates.
+#'
+#' This is lossy (the values don't keep what they're sub-elements of, such as
+#' the joint distribution of variates), so it is never done implicitly: vctrs
+#' casts and combinations with other types error instead.
+#'
+#' @param x A `class_subvec` object.
+#' @param ptype Optionally, a prototype to cast the values to with
+#'   [vctrs::vec_cast()].
+#'
+#' @return A vector of the size of `x`, of the type returned by
+#'   [sv_subindex()] for the furled vector of `x` (or `ptype`). Missing
+#'   positions are missing.
+#'
+#' @examples
+#' \dontrun{
+#' subvalues(unfurl(obj))
+#' }
+#' @export
+subvalues <- function(x, ptype = NULL) {
+  if (!is_subvec(x)) {
+    cli::cli_abort("{.arg x} must be a {.cls subvec}, not {.obj_type_friendly {x}}.")
+  }
+  at <- sv_decode(x)
+  furled <- sv_get_x(x)
+  ok <- which(!is.na(at$i))
+  out <- if (is.null(furled)) {
+    vec_init(ptype %||% logical(), length(at$i))
+  } else {
+    # sv_subindex() methods needn't handle missing positions.
+    values <- sv_subindex(furled, at$i[ok], at$j[ok])
+    if (length(ok) == length(at$i)) {
+      values
+    } else {
+      vec_assign(vec_init(values, length(at$i)), ok, values)
+    }
+  }
+  if (!is.null(ptype)) out <- vec_cast(out, ptype)
+  out
+}
