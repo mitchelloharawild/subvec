@@ -74,6 +74,18 @@ method(sv_subslice, class_tokens) <- function(x, i, j, ...) {
   parts <- tapply(chars, factor(i, levels = unique(i)), paste, collapse = "")
   class_tokens(unname(parts))
 }
+
+# Needed by subvalues() and `[[`: the sub-element at each position
+method(sv_subindex, class_tokens) <- function(x, i, j, ...) {
+  substring(S7_data(x)[i], j, j)
+}
+
+# Subsetting drops furled elements that are no longer referenced, so furled
+# vectors must support vctrs::vec_slice() (and c() to be combined)
+method(`[`, class_tokens) <- function(x, i, ...) class_tokens(S7_data(x)[i])
+method(c, class_tokens) <- function(..., recursive = FALSE) {
+  class_tokens(do.call(base::c, lapply(list(...), S7_data)))
+}
 ```
 
 `i` selects which element of the furled vector to index into; `j` is the
@@ -121,29 +133,42 @@ sv[c(2, 4, 5)]   # "b", "y", "z"
 
 `furl()` is the inverse of `unfurl()`: given a `subvec`, it calls
 `sv_subslice()` to recover the furled object sliced to only the
-referenced sub-elements, in the order they appear. References to each
-furled element must form a single contiguous block — interleaved
-references are an error.
+referenced sub-elements, in the order they appear. References are
+grouped by furled element, so positions may be reordered, but a
+sub-element can’t be referenced twice.
 
 ``` r
 furl(sv)                  # all elements referenced -> identical to toks
 #> <tokens> chr [1:2(1d)] "ab" "xyz"
 
 sub <- sv[c(1, 3, 5)]     # "a", "x", "z" — one from each furled string
-furl(sub)                  # furled vector is now tokens("a", "xz") — sliced
+furl(sub)                 # furled vector is now tokens("a", "xz") — sliced
 #> <tokens> chr [1:2(1d)] "a" "xz"
 ```
 
-Attempting `furl()` when the same furled element is referenced in
-non-contiguous positions raises an informative error:
+Positions of one furled element may be interleaved with others: they are
+grouped by furled element, in order of first appearance. A repeated
+sub-element can’t be furled, and raises an informative error:
 
 ``` r
-sv_interleaved <- sv[c(1, 3, 2)]
-sv_interleaved # ab[1], xyz[1], ab[2] — "ab" is split
-#> <subvec<tokens>[3]>
-#> [1] ab[1]  xyz[1] ab[2]
-furl(sv_interleaved)
+furl(sv[c(1, 3, 2)])  # ab[1], xyz[1], ab[2] -> tokens("ab", "x")
+#> <tokens> chr [1:2(1d)] "ab" "x"
+furl(sv[c(1, 1, 3)])  # ab[1] twice
 #> Error in `method(furl, subvec::subvec)`:
-#> ! References to each furled element must be contiguous in `sv`.
-#> ✖ Element index 1 appears in more than one run.
+#> ! Can't `furl()` a <subvec> that refers to a sub-element more than once.
+#> ✖ Positions 1 and 2 refer to a sub-element that appears more than once in `sv`.
+#> ℹ A furled element can't contain the same sub-element twice.
+#> ℹ Use `vctrs::vec_unique()` to remove repeats, or keep the repeats in the
+#>   <subvec> (e.g. from `rep()`).
+```
+
+Because the data of a `subvec` is an index rather than the values,
+arithmetic and summaries don’t act on it. Use `subvalues()` to get the
+sub-elements, or `sv_apply()` to compute on the furled objects:
+
+``` r
+subvalues(sv)
+#> [1] "a" "b" "x" "y" "z"
+sv_apply(sv[c(1, 3)], function(x) nchar(S7_data(x)))
+#> [1] 2 3
 ```
