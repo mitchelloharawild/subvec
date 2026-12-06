@@ -1,0 +1,110 @@
+---
+output: github_document
+---
+
+<!-- README.md is generated from README.Rmd. Please edit that file -->
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.path = "man/figures/README-",
+  out.width = "100%"
+)
+```
+
+# subvec
+
+<!-- badges: start -->
+[![R-CMD-check](https://github.com/mitchelloharawild/subvec/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/mitchelloharawild/subvec/actions/workflows/R-CMD-check.yaml)
+[![Lifecycle: experimental](https://img.shields.io/badge/lifecycle-experimental-orange.svg)](https://lifecycle.r-lib.org/articles/stages.html#experimental)
+<!-- [![CRAN status](https://www.r-pkg.org/badges/version/subvec)](https://CRAN.R-project.org/package=subvec) -->
+<!-- badges: end -->
+
+Some objects naturally describe several values together, and pulling them apart throws away important structure. A multivariate normal distribution is a good example: its covariance matrix ties all its variates to one another, so splitting it into separate univariate objects loses that shared information. `subvec` solves this by letting a single object span multiple elements of a vector, keeping it whole while still presenting each value individually. The two key verbs are:
+
+- `unfurl()` takes a vector of furled objects and expands it into a `subvec`, presenting each sub-element as its own position while keeping the source objects intact underneath.
+- `furl()` is the inverse: it takes a `subvec` and packs it back into the original furled form, with sub-elements ordered to match their position in the `subvec`.
+
+This package is primarily aimed at R package developers who want to create new vector types whose elements can be furled and unfurled. Any vector with methods defined for the S7 generics `sv_widths()` and `sv_subslice()` can be unfurled and furled.
+
+## Installation
+
+You can install the development version of subvec from GitHub with:
+
+``` r
+# install.packages("pak")
+pak::pak("mitchelloharawild/subvec")
+```
+
+## Example
+
+Two methods must be implemented for a class to be furled and unfurled:
+
+- `sv_widths(x)` returns how many sub-elements each furled object contains.
+- `sv_subslice(x, i, j)` produces a new furled vector containing only the referenced sub-elements.
+
+Because these are S7 generics, methods can be registered for any S3, S4, or S7 class.
+
+The `class_tokens` example here treats unfurls character strings into individual characters. The number of sub-elements is the the number of characters in each string (`nchar()`), and `strsplit()` is used to repack the unfurled characters back into strings in the appropriate order.
+
+```{r tokens}
+library(subvec)
+library(S7)
+
+# An S7 class: a character vector whose sub-elements are individual characters
+class_tokens <- new_class("tokens", parent = class_character)
+
+method(sv_widths, class_tokens) <- function(x, ...) {
+  nchar(S7_data(x))
+}
+
+method(sv_subslice, class_tokens) <- function(x, i, j, ...) {
+  chars <- substring(S7_data(x)[i], j, j)
+  parts <- tapply(chars, factor(i, levels = unique(i)), paste, collapse = "")
+  class_tokens(unname(parts))
+}
+```
+
+`i` selects which element of the furled vector to index into; `j` is the position within that element. The package handles all the bookkeeping that maps global sub-indices to `(i, j)` pairs — each method only does its own part of the work.
+
+We start with a plain `class_tokens` object, a character vector whose sub-elements are its individual characters. This is the *furled* form: two strings compactly representing five individual characters.
+
+```{r furled}
+# Two strings; sub-elements are the individual characters
+toks <- class_tokens(c("ab", "xyz"))
+toks
+sv_widths(toks)  # nchar() per element -> widths 2 and 3
+```
+
+`unfurl()` wraps the furled object into a `subvec`, recording a global sub-index for every one of the `n = 5` character positions without copying the underlying strings:
+
+```{r unfurl}
+sv <- unfurl(toks)
+sv
+```
+
+Each position is displayed by `sv_subformat()` as `parent[j]`, showing which furled element it comes from and its within-element index. The `class_tokens` default is inherited from `sv_subformat`'s `class_any` method.
+
+Subsetting works as expected and is cheap — only the index vector changes; the furled strings are never copied:
+
+```{r subset}
+sv[c(2, 4, 5)]   # "b", "y", "z"
+```
+
+`furl()` is the inverse of `unfurl()`: given a `subvec`, it calls `sv_subslice()` to recover the furled object sliced to only the referenced sub-elements, in the order they appear. References to each furled element must form a single contiguous block — interleaved references are an error.
+
+```{r furl}
+furl(sv)                  # all elements referenced -> identical to toks
+
+sub <- sv[c(1, 3, 5)]     # "a", "x", "z" — one from each furled string
+furl(sub)                 # furled vector is now tokens("a", "xz") — sliced
+```
+
+Attempting `furl()` when the same furled element is referenced in non-contiguous positions raises an informative error:
+
+```{r furl-error, error = TRUE}
+sv_interleaved <- sv[c(1, 3, 2)]
+sv_interleaved # ab[1], xyz[1], ab[2] — "ab" is split
+furl(sv_interleaved)
+```
