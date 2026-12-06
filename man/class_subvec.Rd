@@ -4,21 +4,23 @@
 \alias{class_subvec}
 \title{S7 class for subvec}
 \usage{
-class_subvec(x = NULL, idx = seq_len(sum(sv_widths(x))))
+class_subvec(x = NULL, i = seq_len(sum(sv_widths(x))))
 }
 \arguments{
 \item{x}{A vector of objects. Each element must implement \code{\link[=sv_widths]{sv_widths()}} and
 \code{\link[=sv_subindex]{sv_subindex()}}.}
 
-\item{idx}{An integer vector of global sub-indices (values in
-\code{1:sum(sv_widths(x))}). Defaults to the natural sequence \code{1:sum(widths)}.}
+\item{i}{An integer vector of global sub-indices (values in
+\code{1:sum(sv_widths(x))}, or \code{NA}). Defaults to the natural sequence
+\code{1:sum(widths)}.}
 }
 \value{
 An S7 object of class \code{class_subvec}.
 }
 \description{
-\code{class_subvec} is the underlying S7 class for subvec objects. It is an
-integer vector (global cumsum-based sub-indices) with one property:
+\code{class_subvec} is the underlying S7 class for subvec objects. Its data is an
+integer vector of global (cumsum-based) sub-indices, and it has one
+property:
 }
 \details{
 \itemize{
@@ -26,12 +28,20 @@ integer vector (global cumsum-based sub-indices) with one property:
 and \code{\link[=sv_subindex]{sv_subindex()}}.
 }
 
-\code{S7_data(sv)[k]} gives the \strong{global} (cumsum-based) sub-index for position
-\code{k}. Given the per-element widths of \verb{@x}, the element index \code{i} and
-within-element sub-index \code{j} can be recovered via \code{\link[=sv_decode]{sv_decode()}}.
+Position \code{k} of a subvec refers to sub-element \code{idx[k]} of the concatenated
+sub-elements of \verb{@x}. Given the per-element widths of \verb{@x}, the element
+index \code{i} and within-element sub-index \code{j} are recovered on demand.
 
-Direct construction via \code{class_subvec()} is intended for developers who need
-maximum performance. End-users should prefer \code{\link[=subvec]{subvec()}}.
+The index is an implementation detail: a subvec is not numeric
+(\code{is.numeric()} is \code{FALSE}, and \code{class()} does not include \code{"integer"}),
+arithmetic on it errors rather than act on the index, and modelling
+functions such as \code{\link[stats:lm]{stats::lm()}} error rather than fit on it.
+
+Replacing \verb{@x} keeps the global indices, so the new furled vector must have
+at least as many sub-elements as the largest index.
+
+Direct construction via \code{class_subvec()} is intended for developers. End
+users should prefer \code{\link[=unfurl]{unfurl()}}.
 }
 \examples{
 # Prototype (zero-length)

@@ -20,4 +20,8 @@ Given a \code{class_subvec} object, returns a list with:
 \item \verb{$j} — integer vector: within-element sub-index
 }
 }
+\details{
+Uses the cumulative widths cached on the subvec, so \code{\link[=sv_widths]{sv_widths()}} isn't
+called again.
+}
 \keyword{internal}

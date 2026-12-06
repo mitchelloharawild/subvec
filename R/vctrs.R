@@ -5,7 +5,7 @@
 method(vec_proxy, class_subvec) <- function(x, ...) {
   data_frame(
     x   = list(x@x),
-    idx = S7_data(x)
+    idx = sv_index_bare(x)
   )
 }
 
@@ -27,23 +27,23 @@ method(vec_restore, class_subvec) <- function(x, to, ...) {
 
   if (length(unique_xs) == 1L) {
     # Fast path: all rows reference the same @x
-    return(S7_class(to)(x = unique_xs[[1L]], idx = as.integer(x$idx)))
+    return(S7_class(to)(x = unique_xs[[1L]], i = as.integer(x$idx)))
   }
 
   # Multi-source: offset each group's indices so they address into combined_x
-  grp_widths  <- vapply(unique_xs, function(xi) sum(sv_widths(xi)), integer(1L))
+  grp_widths  <- vapply(unique_xs, function(xi) sv_total(sv_compute_breaks(xi)), integer(1L))
   grp_offsets <- c(0L, cumsum(grp_widths[-length(grp_widths)]))
   new_idx     <- as.integer(x$idx) + grp_offsets[grp_id]
-  combined_x  <- do.call(base::c, unique_xs)
+  combined_x  <- sv_combine_x(unique_xs)
 
-  S7_class(to)(x = combined_x, idx = new_idx)
+  S7_class(to)(x = combined_x, i = new_idx)
 }
 
 # equality / comparison -------------------------------------------------
 method(vec_proxy_equal, class_subvec) <- function(x, ...) {
   dec      <- sv_decode(x)
   expanded <- sv_subindex(x@x, dec$i, dec$j)
-  data_frame(x = as.list(expanded), na = ifelse(is.na(S7_data(x)), NA, FALSE))
+  data_frame(x = as.list(expanded), na = ifelse(is.na(sv_index_bare(x)), NA, FALSE))
 }
 
 # ptype labels ----------------------------------------------------------
@@ -64,7 +64,7 @@ sv_ptype2 <- function(x, y, ...) {
   # Build an empty prototype directly — no need to actually combine, which
   # would recurse back through the c() method.  The inner @x carries the type
   # information; zero indices mean no data is ever accessed.
-  S7_class(x)(x = x@x, idx = integer())
+  S7_class(x)(x = x@x, i = integer())
 }
 
 #' @export

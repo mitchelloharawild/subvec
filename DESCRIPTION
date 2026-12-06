@@ -14,14 +14,15 @@ Description: Provides a compact S7-based integer vector that sub-indexes
 License: MIT + file LICENSE
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
-RoxygenNote: 8.0.0
 Imports: 
     cli,
     rlang,
     S7,
+    stats,
     vctrs
 Suggests: 
     lifecycle,
     vecvec,
     testthat (>= 3.0.0)
 Config/testthat/edition: 3
+Config/roxygen2/version: 8.1.1

@@ -23,7 +23,7 @@ test_that("c() correctly offsets global indices for the second subvec", {
   combined <- c(sv1, sv2)
 
   # Raw global indices: sv1 contributes 1:5; sv2 should be shifted by 5
-  raw_idx <- S7::S7_data(combined)
+  raw_idx <- subvec:::sv_index_bare(combined)
   expect_equal(raw_idx[1:5], 1:5)
   expect_equal(raw_idx[6:8], 6:8)  # 1, 2, 3 shifted by 5
 

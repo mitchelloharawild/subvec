@@ -11,7 +11,7 @@ test_that("vec_proxy / vec_restore round-trip preserves the subvec", {
 
   expect_true(subvec::is_subvec(restored))
   expect_equal(length(restored), length(sv))
-  expect_equal(S7::S7_data(restored), S7::S7_data(sv))
+  expect_equal(subvec:::sv_index_bare(restored), subvec:::sv_index_bare(sv))
   expect_equal(restored@x, sv@x)
 })
 
@@ -62,7 +62,7 @@ test_that("vec_size returns the number of positions in the subvec", {
 })
 
 test_that("vec_size is 0 for an empty subvec", {
-  sv <- subvec::class_subvec(x = new_tokens("a"), idx = integer(0L))
+  sv <- subvec::class_subvec(x = new_tokens("a"), i = integer(0L))
   expect_equal(vctrs::vec_size(sv), 0L)
 })
 
@@ -109,7 +109,7 @@ test_that("vec_slice with NA index introduces NA position", {
   sliced <- vctrs::vec_slice(sv, c(1L, NA_integer_, 3L))
 
   expect_equal(vctrs::vec_size(sliced), 3L)
-  expect_true(is.na(S7::S7_data(sliced)[2L]))
+  expect_true(is.na(subvec:::sv_index_bare(sliced)[2L]))
 })
 
 # --------------------------------------------------------------------------
@@ -134,7 +134,7 @@ test_that("vec_proxy_equal distinguishes subvecs with different content", {
 
 test_that("vec_proxy_equal treats NA positions as NA", {
   toks <- new_tokens(c("ab", "xyz"))
-  sv   <- subvec::class_subvec(x = toks, idx = c(1L, NA_integer_, 3L))
+  sv   <- subvec::class_subvec(x = toks, i = c(1L, NA_integer_, 3L))
 
   proxy <- vctrs::vec_proxy_equal(sv)
   expect_true(is.na(proxy$na[2L]))
@@ -155,7 +155,7 @@ test_that("vec_equal with na_equal = FALSE: non-NA vs NA position is FALSE", {
   # the proxy), vctrs returns FALSE rather than NA.  NA positions interact
   # with na_equal properly when BOTH sides are NA (see test below).
   sv1 <- subvec::unfurl(new_tokens("ab"))
-  sv2 <- subvec::class_subvec(x = new_tokens("ab"), idx = c(1L, NA_integer_))
+  sv2 <- subvec::class_subvec(x = new_tokens("ab"), i = c(1L, NA_integer_))
 
   result <- vctrs::vec_equal(sv1, sv2, na_equal = FALSE)
   expect_true(result[1L])
@@ -232,7 +232,7 @@ test_that("vec_cast of subvec to same subvec type is identity", {
   result <- vctrs::vec_cast(sv, sv)
 
   expect_true(subvec::is_subvec(result))
-  expect_equal(S7::S7_data(result), S7::S7_data(sv))
+  expect_equal(subvec:::sv_index_bare(result), subvec:::sv_index_bare(sv))
   expect_identical(result@x, sv@x)
 })
 
@@ -263,7 +263,7 @@ test_that("vec_c of two subvecs produces correct combined subvec", {
   expect_equal(vctrs::vec_size(result), 5L)
 
   # sv2's indices must be offset by sum(sv_widths(sv1@x)) = 2
-  expect_equal(S7::S7_data(result), c(1L, 2L, 3L, 4L, 5L))
+  expect_equal(subvec:::sv_index_bare(result), c(1L, 2L, 3L, 4L, 5L))
 })
 
 test_that("vec_c of a single subvec is identity", {
@@ -272,7 +272,7 @@ test_that("vec_c of a single subvec is identity", {
 
   expect_true(subvec::is_subvec(result))
   expect_equal(vctrs::vec_size(result), 3L)
-  expect_equal(S7::S7_data(result), S7::S7_data(sv))
+  expect_equal(subvec:::sv_index_bare(result), subvec:::sv_index_bare(sv))
 })
 
 test_that("vec_c of three subvecs offsets indices correctly", {
@@ -285,7 +285,7 @@ test_that("vec_c of three subvecs offsets indices correctly", {
   expect_true(subvec::is_subvec(result))
   expect_equal(vctrs::vec_size(result), 6L)
   # Offsets: sv1 +0, sv2 +1, sv3 +3
-  expect_equal(S7::S7_data(result), c(1L, 2L, 3L, 4L, 5L, 6L))
+  expect_equal(subvec:::sv_index_bare(result), c(1L, 2L, 3L, 4L, 5L, 6L))
 })
 
 # --------------------------------------------------------------------------
@@ -294,18 +294,18 @@ test_that("vec_c of three subvecs offsets indices correctly", {
 
 test_that("NA positions survive proxy / restore round-trip", {
   toks <- new_tokens(c("ab", "xyz"))
-  sv   <- subvec::class_subvec(x = toks, idx = c(1L, NA_integer_, 3L, NA_integer_, 5L))
+  sv   <- subvec::class_subvec(x = toks, i = c(1L, NA_integer_, 3L, NA_integer_, 5L))
 
   proxy    <- vctrs::vec_proxy(sv)
   restored <- vctrs::vec_restore(proxy, sv)
 
-  expect_equal(S7::S7_data(restored), c(1L, NA_integer_, 3L, NA_integer_, 5L))
+  expect_equal(subvec:::sv_index_bare(restored), c(1L, NA_integer_, 3L, NA_integer_, 5L))
 })
 
 test_that("vec_equal with two NA positions: na_equal TRUE yields TRUE", {
   toks <- new_tokens("ab")
-  sv1  <- subvec::class_subvec(x = toks, idx = c(NA_integer_, 2L))
-  sv2  <- subvec::class_subvec(x = toks, idx = c(NA_integer_, 2L))
+  sv1  <- subvec::class_subvec(x = toks, i = c(NA_integer_, 2L))
+  sv2  <- subvec::class_subvec(x = toks, i = c(NA_integer_, 2L))
 
   result <- vctrs::vec_equal(sv1, sv2, na_equal = TRUE)
   expect_true(result[1L])
@@ -317,15 +317,15 @@ test_that("vec_equal with two NA positions: na_equal TRUE yields TRUE", {
 # --------------------------------------------------------------------------
 
 test_that("vec_proxy of zero-length subvec has zero rows", {
-  sv    <- subvec::class_subvec(x = new_tokens("a"), idx = integer(0L))
+  sv    <- subvec::class_subvec(x = new_tokens("a"), i = integer(0L))
   proxy <- vctrs::vec_proxy(sv)
 
   expect_equal(nrow(proxy), 0L)
 })
 
 test_that("vec_ptype2 of two zero-length subvecs is zero-length", {
-  sv1 <- subvec::class_subvec(x = new_tokens("a"), idx = integer(0L))
-  sv2 <- subvec::class_subvec(x = new_tokens("b"), idx = integer(0L))
+  sv1 <- subvec::class_subvec(x = new_tokens("a"), i = integer(0L))
+  sv2 <- subvec::class_subvec(x = new_tokens("b"), i = integer(0L))
 
   pt <- vctrs::vec_ptype2(sv1, sv2)
   expect_equal(vctrs::vec_size(pt), 0L)
@@ -336,11 +336,11 @@ test_that("vec_slice of entire subvec returns equivalent subvec", {
   sliced <- vctrs::vec_slice(sv, seq_len(vctrs::vec_size(sv)))
 
   expect_equal(vctrs::vec_size(sliced), vctrs::vec_size(sv))
-  expect_equal(S7::S7_data(sliced), S7::S7_data(sv))
+  expect_equal(subvec:::sv_index_bare(sliced), subvec:::sv_index_bare(sv))
 })
 
 test_that("vec_proxy_equal for zero-length subvec has zero rows", {
-  sv    <- subvec::class_subvec(x = new_tokens("a"), idx = integer(0L))
+  sv    <- subvec::class_subvec(x = new_tokens("a"), i = integer(0L))
   proxy <- vctrs::vec_proxy_equal(sv)
 
   expect_equal(nrow(proxy), 0L)

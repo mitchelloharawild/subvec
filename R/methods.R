@@ -38,8 +38,7 @@ method(print, class_subvec) <- function(x, max = getOption("max.print"), ...) {
 # ------------------------------------------------------------------------------
 method(`[`, class_subvec) <- function(x, i, ...) {
   # The furled vector is shared — just filter the global indices.
-  new_idx <- S7_data(x)[i]
-  S7_class(x)(x = x@x, idx = new_idx)
+  sv_rebuild(x, sv_get_x(x), sv_index(x)[i, ...], sv_breaks(x))
 }
 
 method(`[[`, class_subvec) <- function(x, i, ...) {
@@ -60,23 +59,21 @@ method(c, class_subvec) <- function(..., recursive = FALSE) {
     cli::cli_abort("All arguments to {.fn c} must be {.cls subvec} objects.")
   }
 
-  # Combine furled vectors using base c() so no vctrs ptype2 is needed for the
-  # inner type.  The inner class is responsible for its own c() method.
-  new_x <- do.call(base::c, lapply(dots, function(d) d@x))
-
-  # Offset each subvec's global indices by the total width of preceding @x
-  total_widths <- vapply(dots, function(d) sum(sv_widths(d@x)), integer(1L))
+  # Combine furled vectors with the furled class's own c() method, and offset
+  # each subvec's global indices by the total width of the preceding @x.
+  new_x <- sv_combine_x(lapply(dots, sv_get_x))
+  total_widths <- vapply(dots, function(d) sv_total(sv_breaks(d)), integer(1L))
   offsets      <- c(0L, cumsum(total_widths[-length(total_widths)]))
 
   new_idx <- unlist(
     .mapply(
-      function(d, off) S7_data(d) + off,
+      function(d, off) sv_index_bare(d) + off,
       list(dots, offsets),
       NULL
     )
   )
 
-  S7_class(dots[[1L]])(x = new_x, idx = as.integer(new_idx))
+  S7_class(dots[[1L]])(x = new_x, i = as.integer(new_idx))
 }
 
 # ------------------------------------------------------------------------------

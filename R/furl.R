@@ -36,7 +36,7 @@ unfurl <- new_generic("unfurl", "x", function(x, ...) S7_dispatch())
 
 method(unfurl, class_any) <- function(x, ...) {
   w <- sv_widths(x)
-  class_subvec(x = x, idx = seq_len(sum(w)))
+  class_subvec(x = x, i = seq_len(sum(w)))
 }
 
 method(unfurl, class_subvec) <- function(x, ...) {

@@ -1,0 +1,82 @@
+test_that("class() doesn't contain integer and a subvec isn't numeric", {
+  sv <- subvec::unfurl(new_tokens(c("ab", "xyz")))
+  expect_false("integer" %in% class(sv))
+  expect_false(inherits(sv, "integer"))
+  expect_false(is.numeric(sv))
+  expect_identical(typeof(sv), "integer")
+})
+
+test_that("class_subvec() takes the index as `i`", {
+  sv <- subvec::class_subvec(new_tokens(c("ab", "xyz")), i = c(5L, 1L))
+  expect_equal(format(sv), c("xyz[3]", "ab[1]"))
+})
+
+test_that("the validator rejects indices outside the furled sub-elements", {
+  toks <- new_tokens(c("ab", "xyz"))
+  expect_error(subvec::class_subvec(toks, i = 6L), "1:5")
+  expect_error(subvec::class_subvec(toks, i = 0L), "1:5")
+  expect_error(subvec::class_subvec(toks, i = c(NA, -1L)), "1:5")
+  expect_no_error(subvec::class_subvec(toks, i = c(NA, 5L)))
+})
+
+test_that("the validator rejects non-missing indices with no furled vector", {
+  expect_error(subvec::class_subvec(NULL, i = 1L), "no sub-elements")
+  expect_error(subvec::class_subvec(new_tokens(character()), i = 1L), "no sub-elements")
+  # Missing positions (as from vctrs::vec_init()) need no furled values
+  sv <- subvec::class_subvec(NULL, i = c(NA_integer_, NA_integer_))
+  expect_equal(length(sv), 2L)
+})
+
+test_that("setting @x keeps the global indices", {
+  sv <- subvec::unfurl(new_tokens(c("ab", "xyz")))[c(1, 5)]
+  sv@x <- new_tokens(c("pqrst"))
+  expect_equal(format(sv), c("pqrst[1]", "pqrst[5]"))
+  expect_equal(subvec:::sv_breaks(sv), c(0L, 5L))
+})
+
+test_that("setting @x errors if it has too few sub-elements", {
+  sv <- subvec::unfurl(new_tokens(c("ab", "xyz")))
+  expect_error(sv@x <- new_tokens("ab"), "sub-element 5")
+  # Unreferenced trailing sub-elements may be dropped
+  sv <- sv[1:2]
+  sv@x <- new_tokens("cd")
+  expect_equal(format(sv), c("cd[1]", "cd[2]"))
+})
+
+test_that("cumulative widths are cached and kept in step with @x", {
+  toks <- new_tokens(c("ab", "xyz"))
+  sv <- subvec::unfurl(toks)
+  expect_equal(subvec:::sv_breaks(sv), c(0L, 2L, 5L))
+  expect_equal(attr(sv, "subvec_breaks"), c(0L, 2L, 5L))
+
+  both <- c(sv, subvec::unfurl(new_tokens("pq")))
+  expect_equal(attr(both, "subvec_breaks"), c(0L, 2L, 5L, 7L))
+
+  sliced <- vctrs::vec_slice(both, c(7L, 1L))
+  expect_equal(
+    attr(sliced, "subvec_breaks"),
+    subvec:::sv_compute_breaks(sliced@x)
+  )
+})
+
+test_that("a subvec without cached widths recomputes them", {
+  sv <- subvec::unfurl(new_tokens(c("ab", "xyz")))
+  attr(sv, "subvec_breaks") <- NULL
+  expect_equal(format(sv), c("ab[1]", "ab[2]", "xyz[1]", "xyz[2]", "xyz[3]"))
+  expect_equal(sv[[4L]], "y")
+})
+
+test_that("decoding doesn't call sv_widths()", {
+  sv <- subvec::unfurl(new_tokens(c("ab", "xyz")))
+  local_mocked_bindings(sv_compute_breaks = function(x) stop("recomputed"))
+  expect_equal(subvec:::sv_decode(sv), list(i = c(1L, 1L, 2L, 2L, 2L), j = c(1:2, 1:3)))
+  expect_equal(sv[[3L]], "x")
+})
+
+test_that("modelling errors rather than fitting on the index", {
+  sv <- subvec::unfurl(new_tokens(c("ab", "xyz")))
+  df <- data.frame(y = c(1, 3, 2, 5, 4))
+  df$s <- sv
+  expect_error(stats::model.frame(~ s, df), "Can't use `s` in a model")
+  expect_error(stats::lm(y ~ s, df), "subvec")
+})

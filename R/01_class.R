@@ -1,23 +1,33 @@
 
 #' S7 class for subvec
 #'
-#' `class_subvec` is the underlying S7 class for subvec objects. It is an
-#' integer vector (global cumsum-based sub-indices) with one property:
+#' `class_subvec` is the underlying S7 class for subvec objects. Its data is an
+#' integer vector of global (cumsum-based) sub-indices, and it has one
+#' property:
 #'
 #' - `@x` — a single vector of objects; each element must support [sv_widths()]
 #'   and [sv_subindex()].
 #'
-#' `S7_data(sv)[k]` gives the **global** (cumsum-based) sub-index for position
-#' `k`. Given the per-element widths of `@x`, the element index `i` and
-#' within-element sub-index `j` can be recovered via [sv_decode()].
+#' Position `k` of a subvec refers to sub-element `idx[k]` of the concatenated
+#' sub-elements of `@x`. Given the per-element widths of `@x`, the element
+#' index `i` and within-element sub-index `j` are recovered on demand.
 #'
-#' Direct construction via `class_subvec()` is intended for developers who need
-#' maximum performance. End-users should prefer [subvec()].
+#' The index is an implementation detail: a subvec is not numeric
+#' (`is.numeric()` is `FALSE`, and `class()` does not include `"integer"`),
+#' arithmetic on it errors rather than act on the index, and modelling
+#' functions such as [stats::lm()] error rather than fit on it.
+#'
+#' Replacing `@x` keeps the global indices, so the new furled vector must have
+#' at least as many sub-elements as the largest index.
+#'
+#' Direct construction via `class_subvec()` is intended for developers. End
+#' users should prefer [unfurl()].
 #'
 #' @param x A vector of objects. Each element must implement [sv_widths()] and
 #'   [sv_subindex()].
-#' @param idx An integer vector of global sub-indices (values in
-#'   `1:sum(sv_widths(x))`). Defaults to the natural sequence `1:sum(widths)`.
+#' @param i An integer vector of global sub-indices (values in
+#'   `1:sum(sv_widths(x))`, or `NA`). Defaults to the natural sequence
+#'   `1:sum(widths)`.
 #'
 #' @return An S7 object of class `class_subvec`.
 #'
@@ -28,28 +38,23 @@
 #' @export
 class_subvec <- new_class(
   "subvec",
-  parent = class_integer,
+  # The data of a subvec is an integer index, but it isn't an integer vector:
+  # an S3 parent without classes allows the integer data without adding
+  # "integer" to `class()`, so base R doesn't treat the index as the values.
+  parent = new_S3_class(character(), constructor = function(.data = integer()) .data),
+  # Packages that extend this class keep a copy of it from when they were
+  # installed (S7 classes are stored by value), and these functions are run
+  # from those copies. So they only call the stable entry points in
+  # R/layout.R, which must keep their names and arguments.
   properties = list(
-    x = class_any   # single furled vector
+    x = new_property(
+      class_any,
+      getter = function(self) sv_get_x(self),
+      setter = function(self, value) sv_set_x(self, value)
+    )
   ),
-  constructor = function(
-    x   = NULL,
-    idx = seq_len(sum(sv_widths(x)))
-  ) {
-    new_object(as.integer(idx), x = x)
+  constructor = function(x = NULL, i = seq_len(sum(sv_widths(x)))) {
+    new_object(sv_new_data(x, i))
   },
-  validator = function(self) {
-    w     <- sv_widths(self@x)
-    total <- sum(w)
-    idx       <- S7_data(self)
-    valid_idx <- idx[!is.na(idx)]
-    if (length(valid_idx) > 0L && (min(valid_idx) < 1L ||
-                                   max(valid_idx) > total)) {
-      return(paste0(
-        "`S7_data` values must be in 1:", total,
-        " (the total width of `@x`)"
-      ))
-    }
-    NULL
-  }
+  validator = function(self) sv_validate(self)
 )
