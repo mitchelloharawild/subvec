@@ -215,3 +215,64 @@ sv_validate <- function(sv) {
   NULL
 }
 
+# ------------------------------------------------------------------------------
+# Outdated copies of class_subvec
+# ------------------------------------------------------------------------------
+#
+# A package extending class_subvec keeps the copy of the class it was
+# installed with. When a change to subvec breaks those copies (the class
+# changes shape, or an entry point above is renamed or removed), they must say
+# which package to reinstall rather than fail obscurely. As in vecvec:
+#
+# * Retired entry points stay defined as stubs that call
+#   sv_abort_outdated_class(), e.g. `sv_old_entry <- function(x) sv_abort_outdated_class()`.
+#   (None are retired yet.)
+# * sv_register(), which extension packages call in .onLoad(), checks the copy
+#   with sv_class_is_outdated() and errors at load time.
+
+# Is `cls` (an S7 class extending class_subvec) built on an outdated copy of
+# class_subvec? Copies from before the stable entry points have an S7 base
+# class (class_integer) as parent and don't build their data with
+# sv_new_data().
+sv_class_is_outdated <- function(cls) {
+  while (inherits(cls, "S7_class")) {
+    if (identical(cls@name, "subvec") && identical(cls@package, "subvec")) {
+      if (identical(cls, class_subvec)) return(FALSE)
+      parent <- cls@parent
+      base_parent <- inherits(parent, "S7_base_class")
+      uses_entry_points <- "sv_new_data" %in% all.names(body(cls@constructor))
+      return(base_parent || !uses_entry_points)
+    }
+    cls <- cls@parent
+  }
+  FALSE
+}
+
+# Error for a package whose copy of class_subvec no longer matches subvec.
+# `pkgs` defaults to the packages of the S7 classes being called (constructors
+# of subclasses, when called from a copy's constructor).
+sv_abort_outdated_class <- function(pkgs = NULL, call = NULL) {
+  if (is.null(pkgs)) {
+    for (k in seq_len(sys.nframe())) {
+      f <- sys.function(k)
+      if (inherits(f, "S7_class")) pkgs <- base::c(pkgs, f@package)
+    }
+  }
+  pkgs <- unique(setdiff(pkgs, "subvec"))
+  version <- as.character(utils::packageVersion("subvec"))
+  why <- "Packages copy the subvec class when they're installed, and this copy no longer matches."
+  msg <- if (length(pkgs)) {
+    c(
+      "{.pkg {pkgs}} was installed with an older version of {.pkg subvec}.",
+      "i" = why,
+      "i" = "Reinstall {.pkg {pkgs}} to use it with {.pkg subvec} {version}."
+    )
+  } else {
+    c(
+      "A package extending {.pkg subvec} was installed with an older version of it.",
+      "i" = why,
+      "i" = "Reinstall that package to use it with {.pkg subvec} {version}."
+    )
+  }
+  cli::cli_abort(msg, call = call, class = "subvec_error_outdated_class")
+}

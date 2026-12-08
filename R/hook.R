@@ -46,6 +46,11 @@ sv_class_extends_subvec <- function(x) {
 #' Other types need their own methods. `class_subvec` itself is registered when
 #' subvec is loaded.
 #'
+#' A package keeps the copy of `class_subvec` it was installed with (S7
+#' classes are stored by value). If that copy no longer matches subvec (it was
+#' built by an older version with a different layout), `sv_register()` errors
+#' when the package loads, saying which package to reinstall.
+#'
 #' By default, the direction is decided by [sv_wrap()] for the furled type: if
 #' it wraps the other values (as for lists), they become a subvec; otherwise
 #' the subvec drops to the values of its sub-elements (see [subvalues()]) and
@@ -111,6 +116,7 @@ sv_register <- function(
       call = NULL
     )
   }
+  if (sv_class_is_outdated(x)) sv_abort_outdated_class(x@package)
   for (f in list(f_ptype2, f_cast_to, f_cast_from)) {
     if (!is.function(f)) {
       cli::cli_abort("{.arg f_ptype2}, {.arg f_cast_to} and {.arg f_cast_from} must be functions.", call = NULL)

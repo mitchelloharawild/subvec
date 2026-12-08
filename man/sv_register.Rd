@@ -54,6 +54,11 @@ the subclass to them (with \code{f_cast_from}).
 Other types need their own methods. \code{class_subvec} itself is registered when
 subvec is loaded.
 
+A package keeps the copy of \code{class_subvec} it was installed with (S7
+classes are stored by value). If that copy no longer matches subvec (it was
+built by an older version with a different layout), \code{sv_register()} errors
+when the package loads, saying which package to reinstall.
+
 By default, the direction is decided by \code{\link[=sv_wrap]{sv_wrap()}} for the furled type: if
 it wraps the other values (as for lists), they become a subvec; otherwise
 the subvec drops to the values of its sub-elements (see \code{\link[=subvalues]{subvalues()}}) and

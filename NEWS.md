@@ -24,6 +24,9 @@
 * `Ops` keep `dim`, `dimnames` and names as base R does (e.g. `m == m` of a
   subvec matrix is a logical matrix), and `<`, `>`, `<=` and `>=` work for
   subvec arrays. Arrays with different dimensions error.
+* `sv_register()` errors when a package's copy of `class_subvec` (S7 stores
+  classes by value) was built by an older, incompatible subvec, saying which
+  package to reinstall (as vecvec does).
 * Faster: restoring from vctrs (`vec_slice()`, `vec_c()`, dplyr verbs) groups
   rows by the identity of their furled vector in C (ported from vecvec), and
   list subvecs read values, compare, sort and compute binary operators with a
