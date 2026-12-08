@@ -34,8 +34,18 @@ index \code{i} and within-element sub-index \code{j} are recovered on demand.
 
 The index is an implementation detail: a subvec is not numeric
 (\code{is.numeric()} is \code{FALSE}, and \code{class()} does not include \code{"integer"}),
-arithmetic on it errors rather than act on the index, and modelling
-functions such as \code{\link[stats:lm]{stats::lm()}} error rather than fit on it.
+arithmetic never acts on the index, and modelling functions such as
+\code{\link[stats:lm]{stats::lm()}} error rather than fit on it.
+
+Subclasses are the extension point: a package defines
+\code{S7::new_class("variates", parent = class_subvec)}, an \code{\link[=unfurl]{unfurl()}} method
+for its furled class returning it, S3 or S7 methods on it (often with
+\code{\link[=sv_apply_fn]{sv_apply_fn()}}, \code{\link[=sv_apply]{sv_apply()}} and \code{\link[=sv_mapply]{sv_mapply()}}), and calls
+\code{\link[=sv_register]{sv_register()}} in \code{.onLoad()}. The \code{Ops}, \code{Math}, \code{Summary}, \code{\link[=mean]{mean()}} and
+\code{\link[stats:median]{stats::median()}} methods of \code{class_subvec} are defaults for subclasses to
+override: a subvec of a list computes on the elements of the list (maths
+and arithmetic re-wrap, as in the vecvec package; summaries act on
+\code{\link[=subvalues]{subvalues()}}), and other furled types error.
 
 Subsetting (\code{[}, \code{\link[vctrs:vec_slice]{vctrs::vec_slice()}}) and replacement (\verb{[<-}) drop furled
 elements that are no longer referenced, so \verb{@x} must be sliceable: with

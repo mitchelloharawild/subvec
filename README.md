@@ -163,12 +163,23 @@ furl(sv[c(1, 1, 3)])  # ab[1] twice
 ```
 
 Because the data of a `subvec` is an index rather than the values,
-arithmetic and summaries don’t act on it. Use `subvalues()` to get the
-sub-elements, or `sv_apply()` to compute on the furled objects:
+arithmetic and summaries don’t act on it (except for subvecs of lists,
+which compute on the list elements as vecvec does). Use `subvalues()` to
+get the sub-elements, or `sv_apply()` to compute once on the furled
+objects. With `.part`, `sv_apply()` picks the value of each position
+`(i, j)` from the result:
 
 ``` r
 subvalues(sv)
 #> [1] "a" "b" "x" "y" "z"
-sv_apply(sv[c(1, 3)], function(x) nchar(S7_data(x)))
-#> [1] 2 3
+sv_apply(sv[c(1, 3)], function(x) toupper(S7_data(x)), .part = function(x, i, j) substring(x[i], j, j))
+#> [1] "A" "X"
 ```
+
+To give a furled type its own arithmetic, maths and summaries, define a
+subclass of `class_subvec`, return it from an `unfurl()` method for the
+furled class, and write methods for the subclass with `sv_apply_fn()`,
+`sv_apply()` and `sv_mapply()`. `sv_mapply()` computes on several
+subvecs at once, and tells the function which positions share a furled
+object (e.g. to use the covariance of two variates of the same
+distribution).

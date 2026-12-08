@@ -166,6 +166,58 @@ test_that("maths and summaries error", {
   expect_error(range(sv), "range")
   expect_error(mean(sv), "mean")
   expect_error(stats::median(sv), "median")
+  expect_error(sv + unfurl(list(1, 2)), "mock_mvn")
+  expect_error(unfurl(list(1, 2)) + sv, "mock_mvn")
+  expect_error(sum(sv, 1), "subclass")
+})
+
+test_that("maths and arithmetic on list subvecs apply per element and re-wrap", {
+  sv <- unfurl(list(1:3, c(10, 20)))
+  for (out in list(sv + 1, 1 + sv, sv * sv, -sv, exp(sv), round(sv / 3, 1))) {
+    expect_true(is_subvec(out))
+    expect_length(out, 5L)
+  }
+  expect_equal(subvalues(sv + 1), c(2, 3, 4, 11, 21))
+  expect_equal(subvalues(1 - sv), c(0, -1, -2, -9, -19))
+  expect_equal(subvalues(-sv), -c(1, 2, 3, 10, 20))
+  expect_equal(subvalues(exp(sv)), exp(c(1, 2, 3, 10, 20)))
+  expect_equal(subvalues(round(sv / 3, 1)), round(c(1, 2, 3, 10, 20) / 3, 1))
+  # Scalar operations keep the index (and the elements)
+  expect_identical(sv_index(sv * 2), sv_index(sv))
+
+  # Binary operations on positions
+  expect_equal(subvalues(sv * sv), c(1, 4, 9, 100, 400))
+  expect_equal(subvalues(sv[c(1, 4)] + sv[c(5, 2)]), c(21, 12))
+  expect_equal(subvalues(sv + 1:5), c(2, 4, 6, 14, 25))
+  expect_equal(is.na(sv[c(1, NA)] + sv[c(NA, 2)]), c(TRUE, TRUE))
+  expect_equal(sv < 5, c(TRUE, TRUE, TRUE, FALSE, FALSE))
+  expect_equal(sv[c(5, 1)] >= sv[c(4, 1)], c(TRUE, TRUE))
+  expect_error(cumsum(sv), "subvalues")
+})
+
+test_that("summaries of list subvecs act on subvalues()", {
+  sv <- unfurl(list(1:3, c(10, 20)))
+  expect_equal(sum(sv), 36)
+  expect_equal(sum(sv, 4), 40)
+  expect_equal(range(sv[c(2, NA, 4)], na.rm = TRUE), c(2, 10))
+  expect_equal(mean(sv), 7.2)
+  expect_equal(stats::median(sv), 3)
+  expect_equal(stats::median(sv[c(1, NA)], na.rm = TRUE), 1)
+})
+
+test_that("list subvecs compute as vecvec does", {
+  skip_if_not_installed("vecvec")
+  vals <- list(1:3, c(10, 20))
+  sv <- unfurl(vals)
+  vv <- vecvec::vecvec(!!!vals)
+  same <- function(s, v) expect_equal(subvalues(s), vecvec::unvecvec(v))
+  same(sv + 1, vv + 1)
+  same(sv * sv, vv * vv)
+  same(exp(sv), exp(vv))
+  same(-sv, -vv)
+  expect_equal(sv > 2, vv > 2)
+  expect_equal(sum(sv), sum(vv))
+  expect_equal(mean(sv), mean(vv))
 })
 
 test_that("== and != compare positions with vctrs", {

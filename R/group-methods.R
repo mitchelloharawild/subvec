@@ -4,51 +4,128 @@
 #
 # The data of a subvec is an index into its furled vector, so base R's
 # arithmetic, maths and summaries would silently act on the index (and could
-# build invalid subvecs). Instead they call sv_compute(), dispatched on the
-# furled vector, which errors unless the furled class supports the computation
-# (usually with sv_apply()). Equality uses vctrs, which compares positions.
+# build invalid subvecs). These methods are defaults that a subclass of
+# class_subvec overrides with its own S3 (or S7) methods:
+#
+# * a subvec of a list behaves as vecvec does: maths and arithmetic apply to
+#   the elements of the list and re-wrap (with sv_apply() and sv_mapply()),
+#   and summaries act on subvalues().
+# * anything else errors, pointing to defining a method on a subclass.
+#
+# Equality (`==`, `!=`) uses vctrs, which compares positions, for any type.
 
-# sv_compute() for the furled vector of the first subvec in `args`.
-sv_dispatch_compute <- function(generic, args) {
-  sv <- Find(is_subvec, args)
-  sv_compute(sv_get_x(sv), generic, args)
+# Whether the furled vector of a subvec is a list (or absent, for a subvec of
+# missing positions only).
+sv_is_list <- function(x) {
+  furled <- sv_get_x(x)
+  is.null(furled) || vec_is_list(furled)
+}
+
+sv_abort_compute <- function(generic, x) {
+  furled <- sv_get_x(x)
+  furled_cls <- class(furled)[[1L]]
+  fn <- if (grepl("^[[:alpha:].]", generic)) paste0(generic, "()") else generic
+  cli::cli_abort(
+    c(
+      "Can't compute {.code {fn}} for a {.cls subvec} of {.cls {furled_cls}}.",
+      "i" = "The data of a subvec is an index into its furled objects, not their values.",
+      "i" = "Define a {.code {fn}} method for a subclass of {.code class_subvec} \\
+        (e.g. with {.fn subvec::sv_apply_fn}), or compute on the furled objects \\
+        with {.fn subvec::sv_apply}."
+    ),
+    call = NULL
+  )
 }
 
 #' @method Ops subvec::subvec
 #' @export
 `Ops.subvec::subvec` <- function(e1, e2) {
-  if (.Generic %in% c("==", "!=") && !missing(e2)) {
+  generic <- .Generic
+  if (generic %in% c("==", "!=") && !missing(e2)) {
     eq <- vec_equal(e1, e2)
     # Missing positions compare as NA, as for base vectors
     args <- vec_recycle_common(e1, e2)
     eq[is.na(args[[1L]]) | is.na(args[[2L]])] <- NA
-    return(if (.Generic == "==") eq else !eq)
+    return(if (generic == "==") eq else !eq)
   }
-  args <- if (missing(e2)) list(e1 = e1) else list(e1 = e1, e2 = e2)
-  sv_dispatch_compute(.Generic, args)
+
+  # Unary operators: on each element of the list, keeping the index.
+  if (missing(e2)) {
+    if (!sv_is_list(e1)) sv_abort_compute(generic, e1)
+    return(sv_apply(e1, function(x) lapply(x, generic)))
+  }
+
+  for (arg in list(e1, e2)) {
+    if (is_subvec(arg) && !sv_is_list(arg)) sv_abort_compute(generic, arg)
+  }
+  bool_op <- generic %in% c("<", ">", "<=", ">=", "&", "|")
+  op <- function(a, b) do.call(generic, list(a, b))
+
+  # A list subvec and a single value: one call on each element of the list,
+  # keeping the index (as vecvec does).
+  if (!bool_op && xor(is_subvec(e1), is_subvec(e2))) {
+    value <- if (is_subvec(e1)) e2 else e1
+    if (vec_size(value) == 1L) {
+      sv <- if (is_subvec(e1)) e1 else e2
+      f <- if (is_subvec(e1)) function(v) op(v, value) else function(v) op(value, v)
+      return(sv_apply(sv, function(x) lapply(x, f)))
+    }
+  }
+
+  # Otherwise once per combination of list elements, on the values of the
+  # positions.
+  sv_mapply(
+    list(e1, e2),
+    function(x, i, j) {
+      res <- op(vec_slice(x[[1L]][[1L]], j[[1L]]), vec_slice(x[[2L]][[1L]], j[[2L]]))
+      if (bool_op) res else list(res)
+    },
+    .simplify = bool_op
+  )
 }
 
 #' @method Math subvec::subvec
 #' @export
 `Math.subvec::subvec` <- function(x, ...) {
-  sv_dispatch_compute(.Generic, list(x = x, ...))
+  generic <- .Generic
+  if (!sv_is_list(x)) sv_abort_compute(generic, x)
+  if (generic %in% c("cumsum", "cumprod", "cummax", "cummin")) {
+    cli::cli_abort(
+      c(
+        "{.fn {generic}} is not supported for a {.cls subvec} of a list.",
+        "i" = "It would accumulate within each element of the list, not along the positions.",
+        "i" = "Call {.fn subvalues} first."
+      ),
+      call = NULL
+    )
+  }
+  sv_apply(x, function(furled) lapply(furled, function(v) do.call(generic, list(v, ...))))
 }
 
 #' @method Summary subvec::subvec
 #' @export
 `Summary.subvec::subvec` <- function(..., na.rm = FALSE) {
-  sv_dispatch_compute(.Generic, list(..., na.rm = na.rm))
+  generic <- .Generic
+  args <- rlang::list2(...)
+  args <- lapply(args, function(arg) {
+    if (!is_subvec(arg)) return(arg)
+    if (!sv_is_list(arg)) sv_abort_compute(generic, arg)
+    subvalues(arg)
+  })
+  do.call(generic, base::c(args, list(na.rm = na.rm)))
 }
 
 #' @method mean subvec::subvec
 #' @export
 `mean.subvec::subvec` <- function(x, ...) {
-  sv_dispatch_compute("mean", list(x = x, ...))
+  if (!sv_is_list(x)) sv_abort_compute("mean", x)
+  mean(subvalues(x), ...)
 }
 
 #' @importFrom stats median
 #' @method median subvec::subvec
 #' @export
 `median.subvec::subvec` <- function(x, na.rm = FALSE, ...) {
-  sv_dispatch_compute("median", list(x = x, na.rm = na.rm, ...))
+  if (!sv_is_list(x)) sv_abort_compute("median", x)
+  stats::median(subvalues(x), na.rm = na.rm, ...)
 }

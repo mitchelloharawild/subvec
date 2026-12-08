@@ -6,91 +6,151 @@
 # variates of a multivariate distribution), which often can't be computed on
 # separately without losing their joint structure. So computation goes through
 # the furled vector: sv_apply() calls a function once on the furled elements
-# that are referenced, then picks the part of the result for each position
-# with sv_subresult().
+# that are referenced, and either re-wraps the result (a furled vector of the
+# same widths) as a subvec, or picks the part of the result for each position
+# with an explicit `.part` function (sv_part_matrix(), sv_part_cols(),
+# sv_part_index() or the method author's own). sv_mapply() does the same for
+# several subvecs, once per combination of furled elements.
 
 #' Compute on the furled objects of a subvec
 #'
-#' `sv_apply()` computes `.f` on the furled objects of a subvec, and returns
-#' the part of the result for each of its positions. `.f` is called once, on
-#' the furled elements that `x` refers to (in order of `@x`, each once), so
-#' the work is proportional to the number of furled objects rather than the
-#' number of positions, and the joint structure of each furled object (e.g.
-#' the correlation between the variates of a multivariate distribution) is
-#' available to `.f`.
+#' `sv_apply()` computes `.f` on the furled objects of a subvec. `.f` is called
+#' once, on the furled elements that `x` refers to (in order of `@x`, each
+#' once), so the work is proportional to the number of furled objects rather
+#' than the number of positions, and the joint structure of each furled object
+#' (e.g. the correlation between the variates of a multivariate distribution)
+#' is available to `.f`.
 #'
-#' The result of `.f` must have one element (in the vctrs sense: a row of a
-#' matrix or data frame) per furled element it was given, in the same order.
-#' The part for position `(i, j)` (furled element `i`, sub-element `j`) is
-#' found with [sv_subresult()]: element `[i, j]` of a matrix, column `j` of
-#' each matrix in a list (e.g. random draws, one row per replicate), and so on.
+#' What is returned depends on `.part`:
+#'
+#' - With `.part = NULL`, `.f` must return a furled vector with the same
+#'   widths (see [sv_widths()]) as the furled vector it was given, such as a
+#'   linear transformation of multivariate distributions. The result is a
+#'   subvec of the same class and positions as `x`, whose furled vector is the
+#'   result of `.f`, so joint structure is kept.
+#' - Otherwise `.part(result, i, j)` picks the value of each position `(i, j)`
+#'   (furled element `i` of the vector `.f` was given, and its sub-element `j`)
+#'   from the result of `.f`. The method author knows the shape of the result,
+#'   so says how to index it: [sv_part_matrix()] for a matrix with a row per
+#'   furled element and a column per sub-element, [sv_part_cols()] for a list
+#'   with a matrix per furled element, [sv_part_index()] for a furled vector,
+#'   or any function of `(x, i, j)`.
+#'
+#' If `x` refers to no furled elements (it is empty, or all its positions are
+#' missing), `.f` isn't called: the result is `x` without furled values (for
+#' `.part = NULL`), or a logical vector of `NA`.
 #'
 #' @param x A `class_subvec` object.
 #' @param .f A function (or anything [rlang::as_function()] accepts, such as
 #'   the name of a function or a formula) called once with the furled elements
 #'   referenced by `x` as its first argument.
 #' @param ... Further arguments passed to `.f`.
+#' @param .part `NULL`, or a function of `(x, i, j)` returning the part of the
+#'   result `x` of `.f` for each position `(i, j)`, as a vector of the size of
+#'   `i`. It is never given missing positions.
 #'
-#' @return A vector of the size of `x`: the part of the result of `.f` for each
-#'   position (see [sv_subresult()]). Missing positions are missing (`NULL` for
-#'   a list).
+#' @return With `.part = NULL`, a subvec like `x` whose furled vector is the
+#'   result of `.f`. Otherwise a vector of the size of `x` with the part of
+#'   the result for each position, missing (`NULL` for a list) at missing
+#'   positions.
 #'
 #' @seealso [sv_apply_fn()] to define methods with `sv_apply()`;
-#'   [sv_compute()] to support arithmetic, maths and summaries; [subvalues()]
-#'   for the sub-elements themselves.
+#'   [sv_mapply()] for several subvecs; [subvalues()] for the sub-elements
+#'   themselves.
 #'
 #' @examples
-#' # The positions of each furled element, computed on the elements themselves
 #' sv <- unfurl(list(c(1, 2), c(10, 20, 30)))
-#' sv_apply(sv, function(x) lapply(x, cumsum))
-#' sv_apply(rev(sv), function(x) lapply(x, function(v) v / sum(v)))
+#'
+#' # A furled vector with the same widths: re-wrapped as a subvec
+#' sv_apply(sv, function(x) lapply(x, function(v) v / sum(v)))
+#'
+#' # The part of a matrix result for each position
+#' means <- function(x) {
+#'   out <- matrix(NA_real_, length(x), max(lengths(x)))
+#'   for (r in seq_along(x)) out[r, seq_along(x[[r]])] <- cumsum(x[[r]])
+#'   out
+#' }
+#' sv_apply(rev(sv), means, .part = sv_part_matrix)
 #' @export
-sv_apply <- function(x, .f, ...) {
+sv_apply <- function(x, .f, ..., .part = NULL) {
   if (!is_subvec(x)) {
     cli::cli_abort("{.arg x} must be a {.cls subvec}, not {.obj_type_friendly {x}}.")
   }
   .f <- rlang::as_function(.f)
-  at <- sv_decode(x)
-  n <- length(at$i)
+  if (!is.null(.part)) .part <- rlang::as_function(.part)
+
+  index <- sv_index(x)
   furled <- sv_get_x(x)
-  if (is.null(furled)) return(rep(NA, n))
+  breaks <- sv_compute_breaks(furled)
+  bare <- sv_index_bare(x)
+  n <- length(bare)
+  ok <- which(!is.na(bare))
+
+  # Nothing is referenced: .f isn't called on zero furled elements.
+  if (length(ok) == 0L) {
+    if (is.null(.part)) return(sv_rebuild(x, NULL, index))
+    return(rep(NA, n))
+  }
 
   # Only the referenced furled elements are computed on, each once.
-  ok <- which(!is.na(at$i))
-  k <- sv_size(furled)
-  keep <- which(tabulate(at$i[ok], nbins = k) > 0L)
-  if (length(keep) < k) furled <- sv_slice(furled, keep)
-  i <- match(at$i[ok], keep)
-  j <- at$j[ok]
+  cmp <- sv_compact(furled, bare, breaks)
+  res <- .f(cmp$x, ...)
 
-  res <- .f(furled, ...)
-  size <- sv_size(res)
-  if (size != length(keep)) {
+  if (is.null(.part)) {
+    sv_check_widths(res, diff(cmp$breaks), "{.arg .f}")
+    attributes(cmp$idx) <- attributes(index)
+    return(sv_rebuild(x, res, cmp$idx))
+  }
+
+  at <- sv_locate(cmp$idx[ok], cmp$breaks)
+  values <- .part(res, at$i, at$j)
+  if (vec_size(values) != length(ok)) {
     cli::cli_abort(
       c(
-        "{.arg .f} must return one element per furled element it is given.",
-        "i" = "It was given {length(keep)} furled element{?s}, and returned {size}.",
-        "i" = "For several values per furled element, return a matrix with a row \\
-          per furled element, or a list."
+        "{.arg .part} must return a value for each position it is given.",
+        "i" = "It was given {length(ok)} position{?s}, and returned {vec_size(values)}."
       ),
       call = rlang::caller_env()
     )
   }
-
-  values <- sv_subresult(res, i, j)
   if (length(ok) == n) return(values)
   vec_assign(vec_init(values, n), ok, values)
+}
+
+# Check that `res` is a furled vector with widths `widths`.
+sv_check_widths <- function(res, widths, what, call = rlang::caller_env(2L)) {
+  res_widths <- tryCatch(sv_widths(res), error = function(cnd) NULL)
+  if (is.null(res_widths)) {
+    cli::cli_abort(
+      c(
+        paste(what, "must return a furled vector (with an {.fn sv_widths} method), not {.obj_type_friendly {res}}."),
+        "i" = "Give {.arg .part} to pick the value of each position from another result."
+      ),
+      call = call
+    )
+  }
+  if (!identical(as.integer(res_widths), as.integer(widths))) {
+    cli::cli_abort(
+      c(
+        paste(what, "must return a furled vector with the same widths as the one it is given."),
+        "i" = "It was given widths {widths}, and returned widths {res_widths}.",
+        "i" = "Give {.arg .part} to pick the value of each position from another result."
+      ),
+      call = call
+    )
+  }
+  invisible(res)
 }
 
 #' Define a function that computes on the furled objects of a subvec
 #'
 #' `sv_apply_fn()` is a function factory that wraps `.f` for subvecs: the
 #' returned function has the arguments of `.f`, and calls [sv_apply()] on its
-#' first argument (a subvec) with the other arguments. It is a convenient way
-#' to define methods for a subvec of your furled class, e.g. for a subclass of
-#' [class_subvec] or with [sv_compute()].
+#' first argument (a subvec) with the other arguments and `.part`. It is a
+#' convenient way to define methods for a subclass of [class_subvec].
 #'
 #' @param .f A function whose first argument is the furled vector (not `...`).
+#' @inheritParams sv_apply
 #'
 #' @return A function with the same arguments as `.f`, whose first argument is
 #'   a subvec.
@@ -102,12 +162,15 @@ sv_apply <- function(x, .f, ...) {
 #' \dontrun{
 #' # A method for a subclass of class_subvec, whose furled vector has a
 #' # mean() method giving a matrix of means (furled elements x sub-elements)
-#' mean.mypkg_variates <- sv_apply_fn(mean)
+#' `mean.mypkg::variates` <- sv_apply_fn(mean, .part = sv_part_matrix)
 #' }
 #' @export
-sv_apply_fn <- function(.f) {
+sv_apply_fn <- function(.f, .part = NULL) {
   if (!is.function(.f)) {
     cli::cli_abort("{.arg .f} must be a function, not {.obj_type_friendly {(.f)}}.")
+  }
+  if (!is.null(.part) && !is.function(.part)) {
+    cli::cli_abort("{.arg .part} must be a function or {.code NULL}, not {.obj_type_friendly {(.part)}}.")
   }
   fmls <- formals(args(.f))
   if (length(fmls) == 0L || names(fmls)[[1L]] == "...") {
@@ -124,90 +187,107 @@ sv_apply_fn <- function(.f) {
   rlang::new_function(
     args = fmls,
     body = rlang::expr(
-      subvec::sv_apply(!!rlang::sym(names(fmls)[[1L]]), .f, !!!call_args)
+      subvec::sv_apply(!!rlang::sym(names(fmls)[[1L]]), .f, !!!call_args, .part = .part)
     ),
-    env = rlang::new_environment(list(.f = .f), parent = rlang::caller_env())
+    env = rlang::new_environment(list(.f = .f, .part = .part), parent = rlang::caller_env())
   )
 }
 
-#' The parts of a result for positions of a subvec
+#' Parts of a result for positions of a subvec
 #'
-#' `sv_subresult()` is an S7 generic used by [sv_apply()] to pick, from the
-#' result of a function computed on furled elements, the part for each
-#' position `(i, j)`: furled element `i` and its sub-element `j`. The result
-#' has one element per furled element (in the vctrs sense), and:
+#' These functions are `.part` arguments of [sv_apply()] and [sv_apply_fn()]:
+#' they pick, from the result of a function computed on furled elements, the
+#' part for each position `(i, j)` (furled element `i`, sub-element `j`).
 #'
-#' - a **matrix** has a row per furled element and a column per sub-element
-#'   (padded with `NA` for narrower elements): the part is `x[i, j]`. For
-#'   example, the means of multivariate distributions.
-#' - a **data frame** likewise has a row per furled element and a column per
-#'   sub-element: the part is `x[[j]][i]`, combined with [vctrs::vec_c()].
-#' - a **list of matrices or data frames** has, for each furled element, a
-#'   column per sub-element (and, e.g., a row per replicate): the part is
-#'   column `j` of `x[[i]]`, and the result is a list with one vector per
-#'   position. For example, random draws from multivariate distributions,
-#'   keeping their joint structure across positions that share a furled
-#'   element.
-#' - any other **list**, or an object with an [sv_subindex()] method (such as
-#'   a transformed furled vector), is indexed by [sv_subindex()]: sub-element
-#'   `j` of element `i`.
-#' - any other **vector** has one value per furled element, so it can only be
-#'   used when every position refers to a furled element with one sub-element
-#'   (`j` is `1`): the part is `x[i]`.
-#'
-#' Implement a method for a result class that needs other indexing. Missing
-#' positions are filled in by `sv_apply()`, so methods are never given them.
+#' - `sv_part_matrix()`: `x[i, j]` of a matrix (or data frame) with a row per
+#'   furled element and a column per sub-element (padded, e.g. with `NA`, for
+#'   narrower elements). For example, the means of multivariate distributions.
+#' - `sv_part_cols()`: column `j` of `x[[i]]`, for a list with a matrix (or
+#'   data frame) per furled element, and a column per sub-element. The result
+#'   is a list with a vector per position. For example, random draws from
+#'   multivariate distributions (a row per draw), which keep their joint
+#'   structure across positions that share a furled element.
+#' - `sv_part_index()`: [sv_subindex()] of `x`, for a result that is itself a
+#'   furled vector (but with different widths, so it can't be re-wrapped).
 #'
 #' @param x The result of a function computed on furled elements.
-#' @param i An integer vector of furled element indices into `x` (rows).
+#' @param i An integer vector of furled element indices into `x`.
 #' @param j An integer vector of sub-element positions (the same size as `i`).
-#' @param ... Additional arguments passed to methods.
 #'
 #' @return A vector of the same size as `i`.
 #'
-#' @export
-sv_subresult <- new_generic("sv_subresult", "x", function(x, i, j, ...) S7_dispatch())
+#' @examples
+#' m <- matrix(c(1, 10, 2, 20, NA, 30), nrow = 2)
+#' sv_part_matrix(m, i = c(2, 1, 2), j = c(1, 2, 3))
+#'
+#' draws <- list(matrix(1:4, 2), matrix(1:6, 2))
+#' sv_part_cols(draws, i = c(2, 1), j = c(3, 1))
+#'
+#' sv_part_index(list(1:2, 3:5), i = c(2, 1), j = c(3, 1))
+#' @name sv_part
+NULL
 
-method(sv_subresult, class_any) <- function(x, i, j, ...) {
-  if (is.data.frame(x)) return(sv_subresult_df(x, i, j))
-  if (length(dim(x)) == 2L) {
-    sv_check_subresult_cols(j, ncol(x), "a matrix")
-    out <- x[cbind(i, j)]
-    return(out)
-  }
-  if (vec_is_list(x)) {
-    els <- unique(i)
-    two_d <- vapply(x[els], function(el) is.data.frame(el) || length(dim(el)) == 2L, logical(1L))
-    if (length(els) && all(two_d)) return(sv_subresult_cols(x, i, j))
-    return(sv_subindex(x, i, j, ...))
-  }
-  if (is.object(x) && sv_has_method(sv_subindex, x)) {
-    return(sv_subindex(x, i, j, ...))
-  }
-  if (!vec_is(x)) {
+#' @rdname sv_part
+#' @export
+sv_part_matrix <- function(x, i, j) {
+  if (is.data.frame(x)) return(sv_part_df(x, i, j))
+  if (length(dim(x)) != 2L) {
     cli::cli_abort(
-      "Can't find the parts of {.obj_type_friendly {x}} for positions of a {.cls subvec}.",
+      "{.fn sv_part_matrix} needs a matrix or data frame, not {.obj_type_friendly {x}}.",
       call = NULL
     )
   }
-  if (any(j != 1L)) {
+  sv_check_part_rows(i, nrow(x), "a matrix")
+  sv_check_part_cols(j, ncol(x), "a matrix")
+  x[cbind(i, j)]
+}
+
+#' @rdname sv_part
+#' @export
+sv_part_cols <- function(x, i, j) {
+  if (!vec_is_list(x)) {
+    cli::cli_abort(
+      "{.fn sv_part_cols} needs a list of matrices or data frames, not {.obj_type_friendly {x}}.",
+      call = NULL
+    )
+  }
+  sv_check_part_rows(i, length(x), "a list")
+  .mapply(
+    function(ii, jj) {
+      el <- x[[ii]]
+      if (!is.data.frame(el) && length(dim(el)) != 2L) {
+        cli::cli_abort(
+          "{.fn sv_part_cols} needs a list of matrices or data frames, not a list of {.obj_type_friendly {el}}.",
+          call = NULL
+        )
+      }
+      sv_check_part_cols(jj, ncol(el), "a list element")
+      if (is.data.frame(el)) el[[jj]] else el[, jj]
+    },
+    list(i, j),
+    NULL
+  )
+}
+
+#' @rdname sv_part
+#' @export
+sv_part_index <- function(x, i, j) {
+  sv_subindex(x, i, j)
+}
+
+sv_check_part_rows <- function(i, n, what) {
+  if (length(i) && max(i) > n) {
     cli::cli_abort(
       c(
-        "Can't find the parts of a vector with one value per furled element for sub-elements beyond the first.",
-        "i" = "Return a matrix (a row per furled element, a column per sub-element) or a list instead."
+        "Can't find furled element {max(i)} in {what} with {n} row{?s}.",
+        "i" = "Results need a row (or element) for each furled element they're computed on."
       ),
       call = NULL
     )
   }
-  vec_slice(x, i)
 }
 
-# Whether the S7 generic has a method for `x` (including class_any).
-sv_has_method <- function(generic, x) {
-  !is.null(tryCatch(S7::method(generic, object = x), error = function(cnd) NULL))
-}
-
-sv_check_subresult_cols <- function(j, ncol, what) {
+sv_check_part_cols <- function(j, ncol, what) {
   if (length(j) && max(j) > ncol) {
     cli::cli_abort(
       c(
@@ -220,8 +300,9 @@ sv_check_subresult_cols <- function(j, ncol, what) {
 }
 
 # Row `i`, column `j` of a data frame, combined across columns.
-sv_subresult_df <- function(x, i, j) {
-  sv_check_subresult_cols(j, length(x), "a data frame")
+sv_part_df <- function(x, i, j) {
+  sv_check_part_rows(i, nrow(x), "a data frame")
+  sv_check_part_cols(j, length(x), "a data frame")
   if (length(i) == 0L) return(vec_ptype_common(!!!unname(as.list(x))))
   pos <- split(seq_along(j), j)
   pieces <- lapply(names(pos), function(col) vec_slice(x[[as.integer(col)]], i[pos[[col]]]))
@@ -229,68 +310,179 @@ sv_subresult_df <- function(x, i, j) {
   vec_slice(out, order(unlist(pos, use.names = FALSE)))
 }
 
-# Column `j` of element `i` (a matrix or data frame) of a list.
-sv_subresult_cols <- function(x, i, j) {
-  .mapply(
-    function(ii, jj) {
-      el <- x[[ii]]
-      sv_check_subresult_cols(jj, ncol(el), "a list element")
-      if (is.data.frame(el)) el[[jj]] else el[, jj]
-    },
-    list(i, j),
-    NULL
+# ------------------------------------------------------------------------------
+# Several subvecs
+# ------------------------------------------------------------------------------
+
+#' Compute on the furled objects of several subvecs
+#'
+#' `sv_mapply()` is the analogue of [sv_apply()] for several subvecs, as
+#' `vecvec_mapply()` is in the vecvec package. The subvecs in `.l` are recycled
+#' to a common size, and their positions are grouped by the combination of
+#' furled objects they refer to (one from each subvec). `.f` is called once
+#' per group, for all of its positions, as
+#'
+#' ```
+#' .f(x, i, j, ...)
+#' ```
+#'
+#' - `x`: a list with an element for each subvec in `.l`: the furled object
+#'   (a furled vector of size one) it refers to in this group.
+#' - `i`: an integer vector with a value for each subvec in `.l`, identifying
+#'   its furled object. Subvecs with the same value of `i` refer to the same
+#'   furled object, so their positions are jointly related (e.g. variates of
+#'   one multivariate distribution), and `.f` can use that joint structure.
+#' - `j`: a list with an integer vector for each subvec in `.l`: the
+#'   sub-element of its furled object at each position of the group.
+#'
+#' Furled objects are identified by value, as positions are for `==` (see
+#' [sv_subequal()]): equal furled objects are the same object, wherever they
+#' are stored.
+#'
+#' Arguments of `.l` that aren't subvecs are treated as a subvec of a list
+#' with a single element: the value, `unfurl(list(value))`.
+#'
+#' Positions where any subvec is missing aren't passed to `.f`, and are
+#' missing in the result.
+#'
+#' @param .l A list of subvecs (or other vectors) of sizes that recycle to a
+#'   common size.
+#' @param .f A function called once for each group of positions, as described
+#'   above.
+#' @param ... Further arguments passed to `.f`.
+#' @param .simplify If `FALSE` (the default), `.f` returns a furled vector of
+#'   size one, whose sub-elements are the values of the group's positions (in
+#'   order), and the result is a subvec of these. Joint structure within a
+#'   group (such as the covariance of sums of variates of the same
+#'   distributions) is kept; groups are independent. If `TRUE`, `.f` returns a
+#'   vector with a value for each position of the group, and the result is a
+#'   vector of these.
+#'
+#' @return If `.simplify` is `FALSE`, a subvec with the class of the first
+#'   subvec in `.l`. Otherwise a vector. Either is of the common size of `.l`.
+#'
+#' @seealso [sv_apply()] for a single subvec.
+#'
+#' @examples
+#' a <- unfurl(list(1:3, c(10, 20)))
+#' b <- unfurl(list(c(100, 200), 1000))
+#'
+#' # Called once per combination of furled elements
+#' sv_mapply(list(a, b[c(1, 2, 3, 1, 2)]), function(x, i, j) {
+#'   list(x[[1]][[1]][j[[1]]] + x[[2]][[1]][j[[2]]])
+#' })
+#'
+#' # Whether positions share a furled object
+#' sv_mapply(list(a, a[c(2, 1, 4, 3, 5)]), function(x, i, j) {
+#'   rep(i[[1]] == i[[2]], length(j[[1]]))
+#' }, .simplify = TRUE)
+#' @export
+sv_mapply <- function(.l, .f, ..., .simplify = FALSE) {
+  if (!vec_is_list(.l) || length(.l) == 0L) {
+    cli::cli_abort("{.arg .l} must be a list of at least one vector.")
+  }
+  .f <- rlang::as_function(.f)
+  .l <- unname(.l)
+  is_sv <- vapply(.l, is_subvec, logical(1L))
+  .l[!is_sv] <- lapply(.l[!is_sv], function(v) unfurl(list(v)))
+  template <- .l[[which(is_sv)[1L] %|% 1L]]
+
+  # Decode each subvec, and recycle the positions to a common size.
+  at <- lapply(.l, function(sv) {
+    loc <- sv_decode(sv)
+    data_frame(i = loc$i, j = loc$j)
+  })
+  at <- vec_recycle_common(!!!at, .call = rlang::caller_env())
+  n <- vec_size(at[[1L]])
+
+  # Identify the furled objects of every subvec by value, and key each
+  # position by the combination of furled objects it refers to.
+  ids <- sv_furled_ids(lapply(.l, sv_get_x), lapply(at, `[[`, "i"))
+  keys <- new_data_frame(stats::setNames(ids$keys, paste0("k", seq_along(.l))), n = n)
+  groups <- vec_group_loc(keys)
+  # Groups where any subvec is missing aren't computed on.
+  missing <- vapply(
+    groups$loc,
+    function(pos) anyNA(vapply(keys, function(k) k[[pos[[1L]]]], integer(1L))),
+    logical(1L)
+  )
+
+  results <- vector("list", length(groups$loc))
+  for (g in which(!missing)) {
+    pos <- groups$loc[[g]]
+    first <- pos[[1L]]
+    x <- lapply(seq_along(.l), function(k) ids$objects[[keys[[k]][[first]]]])
+    key <- vapply(keys, function(k) k[[first]], integer(1L))
+    i <- match(key, unique(key))
+    j <- lapply(at, function(a) a$j[pos])
+    res <- .f(x, i, j, ...)
+    results[[g]] <- sv_check_mapply_result(res, length(pos), .simplify)
+  }
+
+  done <- which(!missing)
+  if (.simplify) {
+    if (length(done) == 0L) return(rep(NA, n))
+    values <- vec_c(!!!results[done])
+    out <- vec_init(values, n)
+    return(vec_assign(out, unlist(groups$loc[done]), values))
+  }
+
+  index <- rep(NA_integer_, n)
+  if (length(done) == 0L) return(sv_rebuild(template, NULL, index))
+  sizes <- lengths(groups$loc[done])
+  offsets <- cumsum(c(0L, sizes))[seq_along(done)]
+  for (k in seq_along(done)) {
+    index[groups$loc[[done[[k]]]]] <- offsets[[k]] + seq_len(sizes[[k]])
+  }
+  sv_rebuild(template, sv_combine_x(results[done]), index)
+}
+
+`%|%` <- function(x, y) if (length(x) == 0L || is.na(x)) y else x
+
+# Identify the furled objects referenced by a list of furled vectors (one per
+# subvec, with element indices `i`), by value. Returns `objects`, a list of
+# the distinct furled objects (furled vectors of size one), and `keys`, for
+# each subvec the index into `objects` of each position (NA where missing).
+sv_furled_ids <- function(furled, i) {
+  pieces <- list()
+  local_keys <- vector("list", length(furled))
+  for (k in seq_along(furled)) {
+    used <- unique(i[[k]][!is.na(i[[k]])])
+    local_keys[[k]] <- length(pieces) + match(i[[k]], used)
+    pieces <- base::c(pieces, lapply(used, function(e) sv_slice(furled[[k]], e)))
+  }
+  if (length(pieces) == 0L) {
+    return(list(objects = list(), keys = local_keys))
+  }
+  # Equal furled objects share an id, in order of first appearance.
+  pieces_bare <- lapply(pieces, sv_strip_names)
+  gid <- vec_group_id(pieces_bare)
+  first <- match(seq_len(attr(gid, "n")), gid)
+  gid <- as.integer(gid)
+  list(
+    objects = pieces[first],
+    keys = lapply(local_keys, function(lk) gid[lk])
   )
 }
 
-#' Support arithmetic, maths and summaries for subvecs of a furled class
-#'
-#' The data of a subvec is an index into its furled objects, so arithmetic
-#' ([Ops]), maths ([Math]), summaries ([Summary]), [mean()] and
-#' [stats::median()] of a subvec error by default. They call `sv_compute()`,
-#' an S7 generic dispatched on the furled vector, so a furled class can
-#' support them, usually with [sv_apply()] or [sv_apply_fn()]. (`==` and `!=`
-#' compare positions, see [vctrs::vec_equal()], and don't call it.)
-#'
-#' Alternatively, a subclass of [class_subvec] can implement S3 methods for
-#' these generics directly, e.g. `mean.mypkg_variates <- sv_apply_fn(mean)`.
-#'
-#' @param x The furled vector of the subvec being computed on (the first
-#'   subvec argument of the call).
-#' @param generic The name of the function called, e.g. `"mean"`, `"exp"` or
-#'   `"+"`.
-#' @param args The arguments of the call, as a list: `list(x = <subvec>, ...)`
-#'   for maths, `mean()` and `median()` (with their other arguments);
-#'   `list(e1 = , e2 = )` for arithmetic and comparison (without `e2` for unary
-#'   operators); and the arguments followed by `na.rm` for summaries.
-#' @param ... Not used: for extensions.
-#'
-#' @return The result of the computation. The default method errors.
-#'
-#' @examples
-#' \dontrun{
-#' # Means of the furled elements are a matrix (furled elements x
-#' # sub-elements), so mean() of a subvec gives the mean of each position.
-#' S7::method(sv_compute, class_mydist) <- function(x, generic, args, ...) {
-#'   if (generic %in% c("mean", "median")) {
-#'     return(do.call(sv_apply_fn(match.fun(generic)), args))
-#'   }
-#'   # Other computations error as usual
-#'   S7::method(sv_compute, S7::class_any)(x, generic, args, ...)
-#' }
-#' }
-#' @export
-sv_compute <- new_generic("sv_compute", "x", function(x, generic, args, ...) S7_dispatch())
+sv_strip_names <- function(x) {
+  if (!is.null(names(x))) names(x) <- NULL
+  x
+}
 
-method(sv_compute, class_any) <- function(x, generic, args, ...) {
-  furled_cls <- if (is.null(x)) "NULL" else class(x)[[1L]]
-  fn <- if (grepl("^[[:alpha:].]", generic)) paste0(generic, "()") else generic
-  cli::cli_abort(
-    c(
-      "Can't compute {.code {fn}} for a {.cls subvec} of {.cls {furled_cls}}.",
-      "i" = "The data of a subvec is an index into its furled objects, not their values.",
-      "i" = "Compute on the furled objects with {.fn subvec::sv_apply}, or implement \\
-        a {.fn subvec::sv_compute} method for {.cls {furled_cls}} to support {.code {fn}}."
-    ),
-    call = NULL
-  )
+sv_check_mapply_result <- function(res, size, simplify, call = rlang::caller_env()) {
+  if (simplify) {
+    if (vec_size(res) != size) {
+      cli::cli_abort(
+        c(
+          "{.arg .f} must return a value for each position of the group it is called on.",
+          "i" = "It returned {vec_size(res)} value{?s} for a group of {size} position{?s}."
+        ),
+        call = call
+      )
+    }
+    return(res)
+  }
+  sv_check_widths(res, size, "{.arg .f}", call = call)
+  res
 }

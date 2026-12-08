@@ -4,7 +4,7 @@
 \alias{sv_apply}
 \title{Compute on the furled objects of a subvec}
 \usage{
-sv_apply(x, .f, ...)
+sv_apply(x, .f, ..., .part = NULL)
 }
 \arguments{
 \item{x}{A \code{class_subvec} object.}
@@ -14,36 +14,62 @@ the name of a function or a formula) called once with the furled elements
 referenced by \code{x} as its first argument.}
 
 \item{...}{Further arguments passed to \code{.f}.}
+
+\item{.part}{\code{NULL}, or a function of \verb{(x, i, j)} returning the part of the
+result \code{x} of \code{.f} for each position \verb{(i, j)}, as a vector of the size of
+\code{i}. It is never given missing positions.}
 }
 \value{
-A vector of the size of \code{x}: the part of the result of \code{.f} for each
-position (see \code{\link[=sv_subresult]{sv_subresult()}}). Missing positions are missing (\code{NULL} for
-a list).
+With \code{.part = NULL}, a subvec like \code{x} whose furled vector is the
+result of \code{.f}. Otherwise a vector of the size of \code{x} with the part of
+the result for each position, missing (\code{NULL} for a list) at missing
+positions.
 }
 \description{
-\code{sv_apply()} computes \code{.f} on the furled objects of a subvec, and returns
-the part of the result for each of its positions. \code{.f} is called once, on
-the furled elements that \code{x} refers to (in order of \verb{@x}, each once), so
-the work is proportional to the number of furled objects rather than the
-number of positions, and the joint structure of each furled object (e.g.
-the correlation between the variates of a multivariate distribution) is
-available to \code{.f}.
+\code{sv_apply()} computes \code{.f} on the furled objects of a subvec. \code{.f} is called
+once, on the furled elements that \code{x} refers to (in order of \verb{@x}, each
+once), so the work is proportional to the number of furled objects rather
+than the number of positions, and the joint structure of each furled object
+(e.g. the correlation between the variates of a multivariate distribution)
+is available to \code{.f}.
 }
 \details{
-The result of \code{.f} must have one element (in the vctrs sense: a row of a
-matrix or data frame) per furled element it was given, in the same order.
-The part for position \verb{(i, j)} (furled element \code{i}, sub-element \code{j}) is
-found with \code{\link[=sv_subresult]{sv_subresult()}}: element \verb{[i, j]} of a matrix, column \code{j} of
-each matrix in a list (e.g. random draws, one row per replicate), and so on.
+What is returned depends on \code{.part}:
+\itemize{
+\item With \code{.part = NULL}, \code{.f} must return a furled vector with the same
+widths (see \code{\link[=sv_widths]{sv_widths()}}) as the furled vector it was given, such as a
+linear transformation of multivariate distributions. The result is a
+subvec of the same class and positions as \code{x}, whose furled vector is the
+result of \code{.f}, so joint structure is kept.
+\item Otherwise \code{.part(result, i, j)} picks the value of each position \verb{(i, j)}
+(furled element \code{i} of the vector \code{.f} was given, and its sub-element \code{j})
+from the result of \code{.f}. The method author knows the shape of the result,
+so says how to index it: \code{\link[=sv_part_matrix]{sv_part_matrix()}} for a matrix with a row per
+furled element and a column per sub-element, \code{\link[=sv_part_cols]{sv_part_cols()}} for a list
+with a matrix per furled element, \code{\link[=sv_part_index]{sv_part_index()}} for a furled vector,
+or any function of \verb{(x, i, j)}.
+}
+
+If \code{x} refers to no furled elements (it is empty, or all its positions are
+missing), \code{.f} isn't called: the result is \code{x} without furled values (for
+\code{.part = NULL}), or a logical vector of \code{NA}.
 }
 \examples{
-# The positions of each furled element, computed on the elements themselves
 sv <- unfurl(list(c(1, 2), c(10, 20, 30)))
-sv_apply(sv, function(x) lapply(x, cumsum))
-sv_apply(rev(sv), function(x) lapply(x, function(v) v / sum(v)))
+
+# A furled vector with the same widths: re-wrapped as a subvec
+sv_apply(sv, function(x) lapply(x, function(v) v / sum(v)))
+
+# The part of a matrix result for each position
+means <- function(x) {
+  out <- matrix(NA_real_, length(x), max(lengths(x)))
+  for (r in seq_along(x)) out[r, seq_along(x[[r]])] <- cumsum(x[[r]])
+  out
+}
+sv_apply(rev(sv), means, .part = sv_part_matrix)
 }
 \seealso{
 \code{\link[=sv_apply_fn]{sv_apply_fn()}} to define methods with \code{sv_apply()};
-\code{\link[=sv_compute]{sv_compute()}} to support arithmetic, maths and summaries; \code{\link[=subvalues]{subvalues()}}
-for the sub-elements themselves.
+\code{\link[=sv_mapply]{sv_mapply()}} for several subvecs; \code{\link[=subvalues]{subvalues()}} for the sub-elements
+themselves.
 }

@@ -4,10 +4,14 @@
 \alias{sv_apply_fn}
 \title{Define a function that computes on the furled objects of a subvec}
 \usage{
-sv_apply_fn(.f)
+sv_apply_fn(.f, .part = NULL)
 }
 \arguments{
 \item{.f}{A function whose first argument is the furled vector (not \code{...}).}
+
+\item{.part}{\code{NULL}, or a function of \verb{(x, i, j)} returning the part of the
+result \code{x} of \code{.f} for each position \verb{(i, j)}, as a vector of the size of
+\code{i}. It is never given missing positions.}
 }
 \value{
 A function with the same arguments as \code{.f}, whose first argument is
@@ -16,9 +20,8 @@ a subvec.
 \description{
 \code{sv_apply_fn()} is a function factory that wraps \code{.f} for subvecs: the
 returned function has the arguments of \code{.f}, and calls \code{\link[=sv_apply]{sv_apply()}} on its
-first argument (a subvec) with the other arguments. It is a convenient way
-to define methods for a subvec of your furled class, e.g. for a subclass of
-\link{class_subvec} or with \code{\link[=sv_compute]{sv_compute()}}.
+first argument (a subvec) with the other arguments and \code{.part}. It is a
+convenient way to define methods for a subclass of \link{class_subvec}.
 }
 \examples{
 cumsum_parts <- sv_apply_fn(function(x, scale = 1) lapply(x, function(v) cumsum(v) * scale))
@@ -27,6 +30,6 @@ cumsum_parts(unfurl(list(1:3, 4:5)), scale = 10)
 \dontrun{
 # A method for a subclass of class_subvec, whose furled vector has a
 # mean() method giving a matrix of means (furled elements x sub-elements)
-mean.mypkg_variates <- sv_apply_fn(mean)
+`mean.mypkg::variates` <- sv_apply_fn(mean, .part = sv_part_matrix)
 }
 }

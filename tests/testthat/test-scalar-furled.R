@@ -65,7 +65,7 @@ test_that("sv_apply() slices scalar furled vectors with `[`", {
     seen <<- b
     lapply(wordbag_words(b), function(w) strsplit(w, "")[[1L]])
   }
-  out <- sv_apply(sv[c(6, 1, NA)], chars)
+  out <- sv_apply(sv[c(6, 1, NA)], chars, .part = sv_part_index)
   expect_equal(seen, new_wordbag(c("ab", "pq")))
   expect_equal(out, c("p", "a", NA))
 })

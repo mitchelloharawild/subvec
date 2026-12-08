@@ -14,8 +14,18 @@
 #'
 #' The index is an implementation detail: a subvec is not numeric
 #' (`is.numeric()` is `FALSE`, and `class()` does not include `"integer"`),
-#' arithmetic on it errors rather than act on the index, and modelling
-#' functions such as [stats::lm()] error rather than fit on it.
+#' arithmetic never acts on the index, and modelling functions such as
+#' [stats::lm()] error rather than fit on it.
+#'
+#' Subclasses are the extension point: a package defines
+#' `S7::new_class("variates", parent = class_subvec)`, an [unfurl()] method
+#' for its furled class returning it, S3 or S7 methods on it (often with
+#' [sv_apply_fn()], [sv_apply()] and [sv_mapply()]), and calls
+#' [sv_register()] in `.onLoad()`. The `Ops`, `Math`, `Summary`, [mean()] and
+#' [stats::median()] methods of `class_subvec` are defaults for subclasses to
+#' override: a subvec of a list computes on the elements of the list (maths
+#' and arithmetic re-wrap, as in the vecvec package; summaries act on
+#' [subvalues()]), and other furled types error.
 #'
 #' Subsetting (`[`, [vctrs::vec_slice()]) and replacement (`[<-`) drop furled
 #' elements that are no longer referenced, so `@x` must be sliceable: with
