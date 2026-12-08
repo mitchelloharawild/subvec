@@ -1,5 +1,24 @@
 # subvec 0.0.0.9000
 
+* `<`, `<=`, `>` and `>=` now agree with `sort()` for every furled type: both
+  sides are cast to a common type, combined, and their positions compared by
+  rank (with `sv_suborder()`). Positions that are equal (`==`) always get the
+  same rank, in comparisons and in `sort()`, `order()`, `xtfrm()` and
+  `vec_order()`, even when the order proxy would separate them (e.g. equal
+  furled objects at different positions of `@x`). Subvecs of lists compare by
+  value as before; other furled types no longer error. When the order is by
+  first appearance, a comparison of two positions on their own puts the left
+  one first, and base `rank()` (which compares pairs) can't see the order: use
+  `vctrs::vec_rank()`.
+* New generic `sv_subcompare()` gives the comparison proxy used by
+  `vctrs::vec_compare()`. The default compares furled elements by their vctrs
+  comparison proxy, then `j`; lists compare values with a common type. It
+  still errors for furled classes vctrs can't compare.
+* `match()` and `%in%` compare positions by their equality proxy (a `mtfrm()`
+  method), as `vctrs::vec_match()` does, rather than their formatted strings.
+* `as.list(sv)` returns a list of the value of each position (`sv[[k]]`),
+  keeping names.
+* subvec now depends on R >= 4.1.0 (for the base pipe and `mtfrm()`).
 * Subvecs combine with other types. The new optional generic `sv_wrap(x, value)`,
   dispatched on the furled vector, returns `value` as a furled vector or
   `NULL`. Lists wrap (`list(value)`, as vecvec does), so `vec_c(sv, value)`,

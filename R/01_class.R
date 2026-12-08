@@ -32,7 +32,14 @@
 #' [vctrs::vec_slice()] when vctrs treats it as a vector, otherwise with `[`
 #' and `length()`. Furled vectors are combined with [vctrs::vec_c()], or their
 #' own `c()` method. A furled class that vctrs treats as a scalar needs
-#' [sv_subequal()] and [sv_suborder()] methods to compare and sort positions.
+#' [sv_subequal()] and [sv_suborder()] methods to compare and sort positions
+#' (and [sv_subcompare()] for [vctrs::vec_compare()]).
+#'
+#' Equality (`==`, [unique()], [match()], `%in%`) compares positions with
+#' [sv_subequal()]. `<`, `<=`, `>` and `>=` agree with [sort()]: they rank the
+#' positions of both sides combined with [sv_suborder()], and equal positions
+#' always have the same rank. [as.list()] gives the value of each position, as
+#' `sv[[k]]` does.
 #'
 #' Subvecs combine with (and are cast to and from) other types as decided by
 #' [sv_wrap()] for the furled type: a list wraps the other values, so the

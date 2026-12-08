@@ -153,7 +153,6 @@ test_that("arithmetic errors rather than acting on the index", {
   expect_error(sv + 1, "sv_apply")
   expect_error(1 + sv, "sv_apply")
   expect_error(-sv, "sv_apply")
-  expect_error(sv < sv, "sv_apply")
   expect_error(sv * sv, "mock_mvn")
 })
 

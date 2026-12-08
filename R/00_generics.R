@@ -107,9 +107,23 @@ sv_list_pieces <- function(x, i, j) {
 #' Order sub-elements of a furled vector
 #'
 #' `sv_suborder()` is an S7 generic that gives the order of positions of a
-#' `subvec`, used by [vctrs::vec_order()], [sort()], [order()], [rank()] and
-#' [xtfrm()]. It returns an order proxy (see [vctrs::vec_proxy_order()]): a
-#' vector or data frame, the same size as `i`, that vctrs can order.
+#' `subvec`, used by [vctrs::vec_order()], [vctrs::vec_rank()], [sort()],
+#' [order()], [xtfrm()] and the comparison operators `<`, `<=`, `>` and `>=`.
+#' It returns an order proxy (see [vctrs::vec_proxy_order()]): a vector or
+#' data frame, the same size as `i`, that vctrs can order.
+#'
+#' The proxy only needs to order positions within one `subvec`: `x < y`
+#' combines `x` and `y` first and compares the ranks of their positions in the
+#' combined `subvec`, so comparisons always agree with `sort()`. Positions that
+#' are equal (by [sv_subequal()]) get the same rank, the lowest of any of them,
+#' even when the order proxy separates them, so sorting also needs
+#' [sv_subequal()] to work for `x`.
+#'
+#' When the order depends on the other positions (such as the default's order
+#' of first appearance), a comparison of two positions on their own puts the
+#' left one first, so `a < b` and `b < a` can both be `TRUE`. Base [rank()]
+#' compares positions in pairs like this: use [vctrs::vec_rank()] or
+#' `rank(xtfrm(x))` instead.
 #'
 #' The default orders positions by their furled elements (by the vctrs order
 #' proxy of `x`, so a furled class that vctrs can't compare, such as a list,
@@ -134,6 +148,9 @@ sv_list_pieces <- function(x, i, j) {
 #'
 #' @return An order proxy (a vector or data frame) of the same size as `i`, in
 #'   which missing positions are missing.
+#'
+#' @seealso [sv_subcompare()] for comparing positions of different subvecs
+#'   with [vctrs::vec_compare()].
 #'
 #' @export
 sv_suborder <- new_generic("sv_suborder", "x", function(x, i, j, ...) S7_dispatch())
@@ -163,6 +180,65 @@ method(sv_suborder, class_list) <- function(x, i, j, ...) {
   type <- as.integer(type)
   type[is.na(rank)] <- NA_integer_
   data_frame(type = type, rank = rank)
+}
+
+#' Compare sub-elements of furled vectors
+#'
+#' `sv_subcompare()` is an S7 generic that gives the comparison proxy of
+#' positions of a `subvec` (see [vctrs::vec_proxy_compare()]), used by
+#' [vctrs::vec_compare()]. Unlike the order proxy of [sv_suborder()], it
+#' compares positions of different subvecs, so it can't depend on the other
+#' positions of `x` (such as their order of first appearance): it must have
+#' the same layout (columns and their types) for every furled vector of a
+#' class, and mean the same for each.
+#'
+#' It should agree with [sv_suborder()] wherever it can be defined. The
+#' comparison operators (`<`, `<=`, `>` and `>=`) don't use it: they rank both
+#' sides together with [sv_suborder()], so they also work for furled classes
+#' that can't be compared on their own.
+#'
+#' The default compares the furled elements of positions by the vctrs
+#' comparison proxy of `x`, and then `j`. It errors when vctrs can't compare
+#' the furled class (e.g. a list or a record with list fields, which sort by
+#' first appearance instead), or treats it as a scalar.
+#'
+#' For a list, positions compare by the values of their sub-elements, which
+#' must have a common type (numbers compare as doubles).
+#'
+#' @inheritParams sv_suborder
+#'
+#' @return A comparison proxy (a vector or data frame) of the same size as
+#'   `i`, in which missing positions are missing.
+#'
+#' @export
+sv_subcompare <- new_generic("sv_subcompare", "x", function(x, i, j, ...) S7_dispatch())
+
+method(sv_subcompare, class_any) <- function(x, i, j, ...) {
+  proxy <- sv_furled_proxy(x, vec_proxy_compare, "compare", ..., generic = "sv_subcompare")
+  # Missing positions are missing in every column.
+  j[is.na(i)] <- NA_integer_
+  data_frame(x = vec_slice(proxy, i), j = j, .name_repair = "minimal")
+}
+
+method(sv_subcompare, class_list) <- function(x, i, j, ...) {
+  values <- tryCatch(
+    vctrs::vec_c(!!!sv_list_pieces(x, i, j)),
+    vctrs_error_incompatible_type = function(cnd) {
+      cli::cli_abort(
+        c(
+          "Can't compare positions of a {.cls subvec} of {.cls list} whose values \\
+            have no common type.",
+          "i" = "{.fn sort} orders them by type first, within one subvec."
+        ),
+        parent = cnd,
+        call = NULL
+      )
+    }
+  )
+  p <- sv_bare_proxy(vec_proxy_compare(values %||% logical(), ...))
+  # Numbers of different types (e.g. integer and double) compare as numbers.
+  if (is.logical(p) || is.integer(p)) p <- as.double(p)
+  p
 }
 
 #' Format sub-elements of a furled vector

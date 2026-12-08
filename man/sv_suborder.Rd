@@ -21,11 +21,25 @@ which missing positions are missing.
 }
 \description{
 \code{sv_suborder()} is an S7 generic that gives the order of positions of a
-\code{subvec}, used by \code{\link[vctrs:vec_order]{vctrs::vec_order()}}, \code{\link[=sort]{sort()}}, \code{\link[=order]{order()}}, \code{\link[=rank]{rank()}} and
-\code{\link[=xtfrm]{xtfrm()}}. It returns an order proxy (see \code{\link[vctrs:vec_proxy_order]{vctrs::vec_proxy_order()}}): a
-vector or data frame, the same size as \code{i}, that vctrs can order.
+\code{subvec}, used by \code{\link[vctrs:vec_order]{vctrs::vec_order()}}, \code{\link[vctrs:vec_rank]{vctrs::vec_rank()}}, \code{\link[=sort]{sort()}},
+\code{\link[=order]{order()}}, \code{\link[=xtfrm]{xtfrm()}} and the comparison operators \code{<}, \code{<=}, \code{>} and \code{>=}.
+It returns an order proxy (see \code{\link[vctrs:vec_proxy_order]{vctrs::vec_proxy_order()}}): a vector or
+data frame, the same size as \code{i}, that vctrs can order.
 }
 \details{
+The proxy only needs to order positions within one \code{subvec}: \code{x < y}
+combines \code{x} and \code{y} first and compares the ranks of their positions in the
+combined \code{subvec}, so comparisons always agree with \code{sort()}. Positions that
+are equal (by \code{\link[=sv_subequal]{sv_subequal()}}) get the same rank, the lowest of any of them,
+even when the order proxy separates them, so sorting also needs
+\code{\link[=sv_subequal]{sv_subequal()}} to work for \code{x}.
+
+When the order depends on the other positions (such as the default's order
+of first appearance), a comparison of two positions on their own puts the
+left one first, so \code{a < b} and \code{b < a} can both be \code{TRUE}. Base \code{\link[=rank]{rank()}}
+compares positions in pairs like this: use \code{\link[vctrs:vec_rank]{vctrs::vec_rank()}} or
+\code{rank(xtfrm(x))} instead.
+
 The default orders positions by their furled elements (by the vctrs order
 proxy of \code{x}, so a furled class that vctrs can't compare, such as a list,
 sorts its elements in order of first appearance) and then by \code{j}, the
@@ -41,4 +55,8 @@ methods): implement a method for such a class.
 For a list, positions are ordered by the values of their sub-elements. When
 these have no common type, they are ordered by type (in order of first
 appearance) and then by value within each type.
+}
+\seealso{
+\code{\link[=sv_subcompare]{sv_subcompare()}} for comparing positions of different subvecs
+with \code{\link[vctrs:vec_compare]{vctrs::vec_compare()}}.
 }

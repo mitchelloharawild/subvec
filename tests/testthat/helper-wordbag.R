@@ -49,8 +49,8 @@ method(sv_subslice, class_wordbag) <- function(x, i, j, ...) {
   new_wordbag(unname(as.character(parts)), class = setdiff(class(x), "wordbag"))
 }
 
-# A wordbag that says how to compare and order its positions, as the error
-# for a plain wordbag suggests.
+# A wordbag that says how to compare and order its positions, as the errors
+# for a plain wordbag suggest.
 class_sorted_wordbag <- S7::new_S3_class(c("sorted_wordbag", "wordbag"))
 
 method(sv_subequal, class_sorted_wordbag) <- function(x, i, j, ...) {
@@ -59,4 +59,21 @@ method(sv_subequal, class_sorted_wordbag) <- function(x, i, j, ...) {
 
 method(sv_suborder, class_sorted_wordbag) <- function(x, i, j, ...) {
   vctrs::data_frame(word = wordbag_words(x)[i], j = j)
+}
+
+method(sv_subcompare, class_sorted_wordbag) <- function(x, i, j, ...) {
+  vctrs::data_frame(word = wordbag_words(x)[i], j = j)
+}
+
+# A wordbag whose positions sort by first appearance in `@x` (as the default
+# does for furled classes vctrs can't compare), so equal words at different
+# positions of `@x` are separated by the order proxy.
+class_positional_wordbag <- S7::new_S3_class(c("positional_wordbag", "wordbag"))
+
+method(sv_subequal, class_positional_wordbag) <- function(x, i, j, ...) {
+  vctrs::data_frame(word = wordbag_words(x)[i], j = j)
+}
+
+method(sv_suborder, class_positional_wordbag) <- function(x, i, j, ...) {
+  vctrs::data_frame(i = i, j = j)
 }

@@ -52,7 +52,14 @@ elements that are no longer referenced, so \verb{@x} must be sliceable: with
 \code{\link[vctrs:vec_slice]{vctrs::vec_slice()}} when vctrs treats it as a vector, otherwise with \code{[}
 and \code{length()}. Furled vectors are combined with \code{\link[vctrs:vec_c]{vctrs::vec_c()}}, or their
 own \code{c()} method. A furled class that vctrs treats as a scalar needs
-\code{\link[=sv_subequal]{sv_subequal()}} and \code{\link[=sv_suborder]{sv_suborder()}} methods to compare and sort positions.
+\code{\link[=sv_subequal]{sv_subequal()}} and \code{\link[=sv_suborder]{sv_suborder()}} methods to compare and sort positions
+(and \code{\link[=sv_subcompare]{sv_subcompare()}} for \code{\link[vctrs:vec_compare]{vctrs::vec_compare()}}).
+
+Equality (\code{==}, \code{\link[=unique]{unique()}}, \code{\link[=match]{match()}}, \code{\%in\%}) compares positions with
+\code{\link[=sv_subequal]{sv_subequal()}}. \code{<}, \code{<=}, \code{>} and \code{>=} agree with \code{\link[=sort]{sort()}}: they rank the
+positions of both sides combined with \code{\link[=sv_suborder]{sv_suborder()}}, and equal positions
+always have the same rank. \code{\link[=as.list]{as.list()}} gives the value of each position, as
+\code{sv[[k]]} does.
 
 Subvecs combine with (and are cast to and from) other types as decided by
 \code{\link[=sv_wrap]{sv_wrap()}} for the furled type: a list wraps the other values, so the

@@ -68,6 +68,24 @@ method(anyNA, class_subvec) <- function(x, recursive = FALSE) {
 
 method(as.character, class_subvec) <- function(x, ...) format(x)
 
+# A list of the value of each position, as `x[[k]]` gives it (from
+# sv_subindex(), called once per position). Missing positions are a missing
+# value of the type of the first known value (or a logical NA).
+method(as.list, class_subvec) <- function(x, ...) {
+  at <- sv_decode(x)
+  furled <- sv_get_x(x)
+  out <- vector("list", length(at$i))
+  ok <- which(!is.na(at$i))
+  for (k in ok) out[[k]] <- sv_subindex(furled, at$i[[k]], at$j[[k]])
+  missing <- which(is.na(at$i))
+  if (length(missing)) {
+    proto <- if (length(ok)) vec_init(out[[ok[[1L]]]]) else NA
+    out[missing] <- list(proto)
+  }
+  names(out) <- names(x)
+  out
+}
+
 # Repeating positions repeats their indices, sharing the furled vector.
 method(rep, class_subvec) <- function(x, ...) {
   sv_reindex(x, rep(sv_index(x), ...))
