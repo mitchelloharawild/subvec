@@ -86,3 +86,22 @@ test_that("modelling errors rather than fitting on the index", {
   expect_error(stats::model.frame(~ s, df), "Can't use `s` in a model")
   expect_error(stats::lm(y ~ s, df), "subvec")
 })
+
+test_that("only R/layout.R reads the data or attributes of a subvec directly", {
+  # The sources are only available when testing from the package directory.
+  src <- test_path("..", "..", "R")
+  skip_if_not(dir.exists(src))
+  files <- setdiff(list.files(src, pattern = "[.]R$", full.names = TRUE), file.path(src, "layout.R"))
+  code <- unlist(lapply(files, function(f) {
+    lines <- readLines(f)
+    lines <- lines[!grepl("^\\s*#", lines)]
+    paste0(basename(f), ": ", lines)
+  }))
+  # Reading the data, or the furled vector attribute, of an object
+  expect_identical(grep("S7_data\\(|attr\\([^,]+, \"x\"|sv_x_attr|@x\\b", code, value = TRUE), character())
+  # attributes() of subvecs (x, sv, e1, target, ...) rather than of plain values
+  expect_identical(
+    grep("attributes\\((x|sv|e1|e2|target|current|object|z)\\)", code, value = TRUE),
+    character()
+  )
+})

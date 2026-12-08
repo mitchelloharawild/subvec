@@ -16,6 +16,16 @@
 # attributes), so each operation computes the breaks once, from `x`, and passes
 # them to the internal helpers that need them.
 
+#
+# Index access: code outside this file reads and writes the data of a subvec
+# only through these accessors (and sv_decode(), built on them): sv_index(),
+# sv_index_bare(), sv_layout(), sv_with_index_layout(), sv_get_x(),
+# sv_breaks(), sv_new_data(), sv_rebuild() and sv_reindex(). Nothing else
+# calls S7_data(), attributes() or attr() on a subvec, or relies on its data
+# being the index. So another storage form (e.g. one whose data are the values
+# of a single-type list, see _dev/DESIGN-vecvec.md) only changes this file.
+# tests/testthat/test-layout.R checks this for the package sources.
+
 sv_layout_attrs <- c("dim", "dimnames", "names")
 sv_x_attr <- "x"
 
@@ -138,12 +148,8 @@ sv_compact <- function(x, idx, breaks) {
 # Rebuild `sv` with `index` (into the same furled vector), dropping furled
 # elements no longer referenced.
 sv_reindex <- function(sv, index) {
-  bare <- index
-  attributes(bare) <- NULL
-  cmp <- sv_compact(sv_get_x(sv), as.integer(bare), sv_breaks(sv))
-  layout <- attributes(index)
-  attributes(cmp$idx) <- layout[names(layout) %in% sv_layout_attrs]
-  sv_rebuild(sv, cmp$x, cmp$idx)
+  cmp <- sv_compact(sv_get_x(sv), as.integer(sv_index_bare(index)), sv_breaks(sv))
+  sv_rebuild(sv, cmp$x, sv_with_index_layout(cmp$idx, index))
 }
 
 # ------------------------------------------------------------------------------
@@ -208,3 +214,4 @@ sv_validate <- function(sv) {
   }
   NULL
 }
+

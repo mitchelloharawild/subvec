@@ -98,8 +98,7 @@ sv_apply <- function(x, .f, ..., .part = NULL) {
 
   if (is.null(.part)) {
     sv_check_widths(res, diff(cmp$breaks), "{.arg .f}")
-    attributes(cmp$idx) <- attributes(index)
-    return(sv_rebuild(x, res, cmp$idx))
+    return(sv_rebuild(x, res, sv_with_index_layout(cmp$idx, index)))
   }
 
   at <- sv_locate(cmp$idx[ok], cmp$breaks)

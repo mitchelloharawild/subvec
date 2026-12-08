@@ -57,11 +57,8 @@ sv_as_value <- function(value, x) {
 
   idx[i, ...] <- value_idx + offset
 
-  bare <- idx
-  attributes(bare) <- NULL
-  cmp <- sv_compact(new_x, bare, new_breaks)
-  attributes(cmp$idx) <- attributes(idx)[names(attributes(idx)) %in% sv_layout_attrs]
-  sv_rebuild(x, cmp$x, cmp$idx)
+  cmp <- sv_compact(new_x, sv_index_bare(idx), new_breaks)
+  sv_rebuild(x, cmp$x, sv_with_index_layout(cmp$idx, idx))
 }
 
 #' @method [[<- subvec::subvec
