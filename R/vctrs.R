@@ -299,7 +299,7 @@ sv_cast_to <- function(x, to, ..., x_arg = "", to_arg = "") {
   }
   idx <- seq_len(vec_size(x))
   idx[vec_detect_missing(x)] <- NA_integer_
-  value <- sv_reindex(sv_rebuild(to, wrapped, integer()), idx)
+  value <- sv_reindex(sv_rebuild_data(to, wrapped, integer()), idx)
   sv_cast(value, to, ..., x_arg = x_arg, to_arg = to_arg)
 }
 

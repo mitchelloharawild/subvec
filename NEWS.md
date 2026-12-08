@@ -1,5 +1,17 @@
 # subvec 0.0.0.9000
 
+* New `sv_merge()` generic merges the elements of a furled vector and drops
+  sub-elements no position uses, and `sv_normalise()` applies it to a subvec,
+  keeping its values and layout. For a list, elements of the same type are
+  combined (one element per type, as vecvec stores its values), so subvecs of
+  many small list elements become as fast as those of a single element. Other
+  furled types (such as joint distributions) are never merged.
+* New `sv_canonical()` generic, dispatched on the subvec, is called on the
+  result of every operation. The default leaves it unchanged, so plain subvecs
+  keep their elements and `furl()` returns them. A subclass that should always
+  be canonical (such as vecvec rebuilt on subvec) defines a method calling
+  `sv_normalise()`.
+
 * Subvecs of lists match the vecvec package for predicates, coercion,
   statistics, `diff()` and `all.equal()`:
   * `is.na()` and `anyNA()` also find missing values in the elements of a list

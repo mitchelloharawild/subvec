@@ -20,7 +20,8 @@
 # Index access: code outside this file reads and writes the data of a subvec
 # only through these accessors (and sv_decode(), built on them): sv_index(),
 # sv_index_bare(), sv_layout(), sv_with_index_layout(), sv_get_x(),
-# sv_breaks(), sv_new_data(), sv_rebuild() and sv_reindex(). Nothing else
+# sv_breaks(), sv_new_data(), sv_rebuild(), sv_rebuild_data(),
+# sv_normalise_data() and sv_reindex(). Nothing else
 # calls S7_data(), attributes() or attr() on a subvec, or relies on its data
 # being the index. So another storage form (e.g. one whose data are the values
 # of a single-type list, see _dev/DESIGN-vecvec.md) only changes this file.
@@ -114,7 +115,16 @@ sv_combine_x <- function(xs) {
 # A subvec like `sv` (same class and other attributes, e.g. of subclasses) with
 # furled vector `x` and index `index`. The dim, dimnames and names of `index`
 # are used for the result. Not validated: callers build valid indices.
+#
+# Every operation's result is built here, so this is where the class decides
+# its canonical form (sv_canonical(), e.g. merging elements for a vecvec).
+# Intermediate objects that aren't results (whose index doesn't yet refer to
+# what they'll hold) use sv_rebuild_data().
 sv_rebuild <- function(sv, x, index) {
+  sv_canonical(sv_rebuild_data(sv, x, index))
+}
+
+sv_rebuild_data <- function(sv, x, index) {
   at <- attributes(sv)
   at <- at[!names(at) %in% c(sv_layout_attrs, sv_x_attr)]
   out <- sv_new_data(x, index)
@@ -150,6 +160,31 @@ sv_compact <- function(x, idx, breaks) {
 sv_reindex <- function(sv, index) {
   cmp <- sv_compact(sv_get_x(sv), as.integer(sv_index_bare(index)), sv_breaks(sv))
   sv_rebuild(sv, cmp$x, sv_with_index_layout(cmp$idx, index))
+}
+
+# Merge the furled elements of `sv` with sv_merge() and drop the sub-elements
+# no position uses (see sv_normalise()). The layout is kept.
+sv_normalise_data <- function(sv) {
+  x <- sv_get_x(sv)
+  if (is.null(x)) return(sv)
+  total <- sv_total(sv_compute_breaks(x))
+  idx <- sv_index_bare(sv)
+  used <- tabulate(idx, nbins = total) > 0L
+  merged <- sv_merge(x, used)
+  if (is.null(merged)) return(sv)
+  map <- merged$map
+  new_total <- sv_total(sv_compute_breaks(merged$x))
+  if (!is.integer(map) || length(map) != total ||
+      any(map < 1L | map > new_total, na.rm = TRUE)) {
+    cli::cli_abort(
+      c(
+        "{.fn sv_merge} must return a {.code map} with a new position per sub-element.",
+        "i" = "Expected an integer vector of length {total} with values in 1:{new_total} or {.code NA}."
+      ),
+      call = NULL
+    )
+  }
+  sv_rebuild_data(sv, merged$x, sv_with_index_layout(map[idx], sv))
 }
 
 # ------------------------------------------------------------------------------

@@ -59,10 +59,12 @@ method(sv_widths, class_tokens) <- function(x, ...) {
   nchar(S7_data(x))
 }
 
+# Needed by furl(): sv_subslice_groups() groups positions by element (erroring
+# on missing or repeated positions), then each string keeps its j characters
 method(sv_subslice, class_tokens) <- function(x, i, j, ...) {
-  chars <- substring(S7_data(x)[i], j, j)
-  parts <- tapply(chars, factor(i, levels = unique(i)), paste, collapse = "")
-  class_tokens(unname(parts))
+  g <- sv_subslice_groups(i, j)
+  strings <- S7_data(x)[g$i]
+  class_tokens(mapply(function(s, j) paste(substring(s, j, j), collapse = ""), strings, g$j, USE.NAMES = FALSE))
 }
 
 # Needed by subvalues() and `[[`: the sub-element at each position
@@ -104,7 +106,7 @@ Subsetting works as expected and is cheap — only the index vector changes; the
 sv[c(2, 4, 5)]   # "b", "y", "z"
 ```
 
-`furl()` is the inverse of `unfurl()`: given a `subvec`, it calls `sv_subslice()` to recover the furled object sliced to only the referenced sub-elements, in the order they appear. References are grouped by furled element, so positions may be reordered, but a sub-element can't be referenced twice.
+`furl()` is the inverse of `unfurl()`: given a `subvec`, it calls `sv_subslice()` with the `(i, j)` of every position to recover the furled object sliced to only the referenced sub-elements. The method decides how positions are grouped; here `sv_subslice_groups()` groups them by furled element, so positions may be reordered, and a sub-element can't be referenced twice.
 
 ```{r furl}
 furl(sv)                  # all elements referenced -> identical to toks
@@ -135,5 +137,13 @@ vctrs::vec_c(unfurl(list(1:2)), 3L)     # lists wrap: a subvec
 ```
 
 Base `c()` dispatches on its first argument only, so `c(sv, "q")` combines as `vec_c()` does, but `c("q", sv)` treats `sv` as its integer index. Use `vctrs::vec_c()` when the first argument may not be a `subvec`.
+
+A `subvec` keeps the furled elements it was given, so `furl()` returns them. For lists, `sv_normalise()` merges elements of the same type and drops values no position uses, which makes subvecs of many small elements faster. A subclass can do this after every operation with an `sv_canonical()` method:
+
+```{r normalise}
+l <- unfurl(list(1:2, "a", 3:4))
+furl(sv_normalise(l))
+furl(sv_normalise(l[c(1, 5)]))
+```
 
 To give a furled type its own arithmetic, maths and summaries, define a subclass of `class_subvec`, return it from an `unfurl()` method for the furled class, and write methods for the subclass with `sv_apply_fn()`, `sv_apply()` and `sv_mapply()`. `sv_mapply()` computes on several subvecs at once, and tells the function which positions share a furled object (e.g. to use the covariance of two variates of the same distribution).
