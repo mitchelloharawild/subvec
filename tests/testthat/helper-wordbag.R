@@ -43,10 +43,13 @@ method(sv_subformat, class_wordbag) <- function(x, i, j, ...) {
 }
 
 method(sv_subslice, class_wordbag) <- function(x, i, j, ...) {
+  # Missing positions are left out; a word can repeat a character.
+  g <- sv_subslice_groups(i, j, na = "drop", repeats = "allow")
   words <- wordbag_words(x)
-  chars <- substring(words[i], j, j)
-  parts <- tapply(chars, factor(i, levels = unique(i)), paste, collapse = "")
-  new_wordbag(unname(as.character(parts)), class = setdiff(class(x), "wordbag"))
+  parts <- vapply(seq_along(g$i), function(k) {
+    paste(substring(words[[g$i[[k]]]], g$j[[k]], g$j[[k]]), collapse = "")
+  }, character(1L))
+  new_wordbag(parts, class = setdiff(class(x), "wordbag"))
 }
 
 # A wordbag that says how to compare and order its positions, as the errors

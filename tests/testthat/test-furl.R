@@ -51,3 +51,56 @@ test_that("furl() on a zero-length subvec returns zero-length furled vector", {
   expect_equal(length(out), 0L)
   expect_true(S7::S7_inherits(out, class_tokens))
 })
+
+test_that("furl() passes positions in order, with NA, to sv_subslice()", {
+  seen <- NULL
+  class_spy <- S7::new_S3_class("spy_list")
+  method(sv_subslice, class_spy) <- function(x, i, j, ...) {
+    seen <<- list(i = i, j = j)
+    "sliced"
+  }
+  sv <- unfurl(structure(list(1:2, 3:5), class = c("spy_list", "list")))
+  expect_equal(furl(sv[c(4, NA, 1, 4)]), "sliced")
+  expect_equal(seen, list(i = c(2L, NA, 1L, 2L), j = c(2L, NA, 1L, 2L)))
+})
+
+test_that("each sv_subslice() method decides repeats and NA", {
+  # Lists keep repeats, and error on NA
+  sv <- unfurl(list(1:3, letters[1:2]))
+  expect_equal(furl(sv[c(2, 2, 4)]), list(c(2L, 2L), "a"))
+  expect_equal(furl(rep(sv[1:2], 2)), list(c(1:2, 1:2)))
+  expect_error(furl(sv[c(1, NA)]), "missing")
+  # Tokens keep repeats
+  toks <- unfurl(new_tokens(c("ab", "xyz")))
+  expect_equal(furl(toks[c(1, 1, 3)]), new_tokens(c("aa", "x")))
+  # Wordbags drop NA
+  bag <- unfurl(new_wordbag(c("ab", "xyz")))
+  expect_equal(furl(bag[c(NA, 3, 1, NA)]), new_wordbag(c("x", "a")))
+})
+
+test_that("furl() of a subvec with no furled vector", {
+  sv <- vctrs::vec_init(class_subvec(), 2)
+  expect_null(furl(sv[0]))
+  expect_error(furl(sv), "missing")
+})
+
+test_that("sv_subslice_groups() groups by first appearance with checks", {
+  g <- sv_subslice_groups(c(2L, 1L, 2L), c(1L, 3L, 2L))
+  expect_equal(g, list(i = c(2L, 1L), j = list(c(1L, 2L), 3L)))
+  expect_equal(
+    sv_subslice_groups(integer(), integer()),
+    list(i = integer(), j = list())
+  )
+  expect_error(sv_subslice_groups(c(1L, NA), c(1L, NA)), "missing")
+  expect_equal(
+    sv_subslice_groups(c(1L, NA, 1L), c(2L, NA, 1L), na = "drop"),
+    list(i = 1L, j = list(2:1))
+  )
+  expect_error(sv_subslice_groups(c(1L, 1L), c(2L, 2L)), "more than once")
+  expect_equal(
+    sv_subslice_groups(c(1L, 1L), c(2L, 2L), repeats = "allow"),
+    list(i = 1L, j = list(c(2L, 2L)))
+  )
+  expect_error(sv_subslice_groups(1L, 1L, na = "keep"), "must be one of")
+  expect_error(sv_subslice_groups(1L, 1:2), "same length")
+})

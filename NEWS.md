@@ -1,5 +1,15 @@
 # subvec 0.0.0.9000
 
+* `furl()` passes every position, in position order and including missing
+  positions, to `sv_subslice()`, which now decides how positions are grouped
+  and ordered and whether repeats and missing positions are allowed.
+  `furl()` no longer regroups positions or checks them itself.
+* New `sv_subslice_groups(i, j, na, repeats)` groups positions by furled
+  element in order of first appearance, optionally erroring on (or dropping)
+  missing positions and erroring on repeats, for `sv_subslice()` methods.
+* Subvecs of lists furl as before (grouped by element in order of first
+  appearance; missing positions are an error) but now keep repeated positions,
+  e.g. `furl(rep(sv, 2))`. A subvec with no furled vector furls to `NULL`.
 * `<`, `<=`, `>` and `>=` now agree with `sort()` for every furled type: both
   sides are cast to a common type, combined, and their positions compared by
   rank (with `sv_suborder()`). Positions that are equal (`==`) always get the
@@ -80,8 +90,7 @@
   `vec_c()`), so classes of list elements (dates, data frames) are kept.
 * `[` and `[<-` drop furled elements that are no longer referenced; `[<-`
   and `length<-` can extend a subvec with `NA`.
-* `furl()` groups positions by furled element (so reordering is allowed) and
-  errors on repeated or missing positions.
+* `furl()` groups positions by furled element (so reordering is allowed).
 * Added `c()`, `rep()`, `as.character()`, `is.na()`, `names`, `dim`,
   `unique()`, `duplicated()` and `xtfrm()` methods.
 * `R CMD check` is clean: fixed duplicate `S3method()` entries and links to a

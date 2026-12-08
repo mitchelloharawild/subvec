@@ -291,36 +291,44 @@ method(sv_subformat, class_list) <- function(x, i, j, ...) {
 #' Slice a furled vector to a selection of sub-elements
 #'
 #' `sv_subslice()` is an S7 generic called by [furl()] to produce a new
-#' furled vector containing only the referenced sub-elements, in the order
-#' they appear in the `subvec`.
+#' furled vector containing only the referenced sub-elements.
 #'
 #' The method receives flat `i`/`j` vectors (same length, one entry per
-#' `subvec` position) and must return a new furled vector whose elements
-#' correspond to each run of equal `i` values, sliced to the positions given
-#' by the corresponding `j` values, in the order given. `furl()` sorts the
-#' positions (stably) so that `i` appears in contiguous runs, in order of first
-#' appearance, and checks that no `(i, j)` pair is repeated or missing before
-#' dispatch.
+#' `subvec` position, in position order, including missing positions) and
+#' decides how to represent them: how positions are grouped into elements of
+#' the result and in what order, and whether repeated positions (the same
+#' `(i, j)` more than once) and missing positions (`NA`) are allowed, kept or
+#' an error. [sv_subslice_groups()] does the usual grouping (by furled element,
+#' in order of first appearance) and checks.
+#'
+#' For a list, positions are grouped by element in order of first appearance,
+#' each group is the [vctrs::vec_slice()] of its element at its `j`s (so
+#' repeats are kept), and missing positions are an error. For `NULL` (a
+#' `subvec` with no furled vector) the result is `NULL`, and missing positions
+#' are an error.
 #'
 #' @param x A furled vector (the `@x` slot of a `class_subvec`).
-#' @param i An integer vector of element indices (contiguous runs guaranteed;
-#'   never `NA`).
-#' @param j An integer vector of within-element sub-indices.
+#' @param i An integer vector of element indices into `x` (may be `NA`).
+#' @param j An integer vector of within-element sub-indices (may be `NA`).
 #' @param ... Additional arguments passed to methods.
 #'
-#' @return A new furled vector of the same class as `x`, with
-#'   `length(unique(i))` elements.
+#' @return A new furled vector, usually of the same class as `x`.
+#'
+#' @seealso [sv_subslice_groups()] to group positions in a method.
 #'
 #' @export
 sv_subslice <- new_generic("sv_subslice", "x", function(x, i, j, ...) S7_dispatch())
 
-# For a list, each run of i becomes the vec_slice() of that element at j.
+# For a list, each element of x at its first appearance becomes the
+# vec_slice() of that element at its j (repeats are kept, NA is an error).
 method(sv_subslice, class_list) <- function(x, i, j, ...) {
-  if (length(i) == 0L) return(list())
-  run <- cumsum(c(TRUE, i[-1L] != i[-length(i)]))
-  groups <- split(seq_along(i), run)
-  out <- lapply(groups, function(g) vctrs::vec_slice(x[[i[[g[[1L]]]]]], j[g]))
-  unname(out)
+  g <- sv_subslice_groups(i, j, repeats = "allow")
+  .mapply(function(i, j) vctrs::vec_slice(x[[i]], j), list(g$i, g$j), NULL)
+}
+
+method(sv_subslice, NULL) <- function(x, i, j, ...) {
+  sv_subslice_groups(i, j)
+  NULL
 }
 
 

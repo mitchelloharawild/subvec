@@ -2,7 +2,8 @@
 # A tokens object is a character vector; each element is a string and the
 # sub-elements are its individual characters.
 # sv_widths(x)      -> nchar() per element (integer vector)
-# sv_subslice(x, i, j) -> new tokens with each run of i sliced to positions j
+# sv_subslice(x, i, j) -> new tokens, one per element of i (first appearance)
+#                         sliced to positions j (repeats allowed)
 
 library(S7)
 
@@ -19,9 +20,13 @@ method(sv_subindex, class_tokens) <- function(x, i, j, ...) {
 }
 
 method(sv_subslice, class_tokens) <- function(x, i, j, ...) {
-  chars <- substring(S7_data(x)[i], j, j)
-  parts <- tapply(chars, factor(i, levels = unique(i)), paste, collapse = "")
-  class_tokens(as.character(parts))
+  # A string can repeat a character.
+  g <- sv_subslice_groups(i, j, repeats = "allow")
+  words <- S7_data(x)
+  parts <- vapply(seq_along(g$i), function(k) {
+    paste(substring(words[[g$i[[k]]]], g$j[[k]], g$j[[k]]), collapse = "")
+  }, character(1L))
+  class_tokens(parts)
 }
 
 method(c, class_tokens) <- function(..., recursive = FALSE) {

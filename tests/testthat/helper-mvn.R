@@ -61,12 +61,11 @@ method(sv_subindex, class_mock_mvn) <- function(x, i, j, ...) {
 method(sv_subslice, class_mock_mvn) <- function(x, i, j, ...) {
   mu <- vctrs::field(x, "mu")
   sigma <- vctrs::field(x, "sigma")
-  groups <- split(seq_along(i), factor(i, levels = unique(i)))
+  # A variate can't appear twice in a distribution, and NA isn't a variate.
+  g <- sv_subslice_groups(i, j)
   mock_mvn(
-    mu = lapply(groups, function(g) mu[[i[g[1L]]]][j[g]]) |> unname(),
-    sigma = lapply(groups, function(g) {
-      sigma[[i[g[1L]]]][j[g], j[g], drop = FALSE]
-    }) |> unname()
+    mu = .mapply(function(i, j) mu[[i]][j], list(g$i, g$j), NULL),
+    sigma = .mapply(function(i, j) sigma[[i]][j, j, drop = FALSE], list(g$i, g$j), NULL)
   )
 }
 

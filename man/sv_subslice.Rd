@@ -9,28 +9,34 @@ sv_subslice(x, i, j, ...)
 \arguments{
 \item{x}{A furled vector (the \verb{@x} slot of a \code{class_subvec}).}
 
-\item{i}{An integer vector of element indices (contiguous runs guaranteed;
-never \code{NA}).}
+\item{i}{An integer vector of element indices into \code{x} (may be \code{NA}).}
 
-\item{j}{An integer vector of within-element sub-indices.}
+\item{j}{An integer vector of within-element sub-indices (may be \code{NA}).}
 
 \item{...}{Additional arguments passed to methods.}
 }
 \value{
-A new furled vector of the same class as \code{x}, with
-\code{length(unique(i))} elements.
+A new furled vector, usually of the same class as \code{x}.
 }
 \description{
 \code{sv_subslice()} is an S7 generic called by \code{\link[=furl]{furl()}} to produce a new
-furled vector containing only the referenced sub-elements, in the order
-they appear in the \code{subvec}.
+furled vector containing only the referenced sub-elements.
 }
 \details{
 The method receives flat \code{i}/\code{j} vectors (same length, one entry per
-\code{subvec} position) and must return a new furled vector whose elements
-correspond to each run of equal \code{i} values, sliced to the positions given
-by the corresponding \code{j} values, in the order given. \code{furl()} sorts the
-positions (stably) so that \code{i} appears in contiguous runs, in order of first
-appearance, and checks that no \verb{(i, j)} pair is repeated or missing before
-dispatch.
+\code{subvec} position, in position order, including missing positions) and
+decides how to represent them: how positions are grouped into elements of
+the result and in what order, and whether repeated positions (the same
+\verb{(i, j)} more than once) and missing positions (\code{NA}) are allowed, kept or
+an error. \code{\link[=sv_subslice_groups]{sv_subslice_groups()}} does the usual grouping (by furled element,
+in order of first appearance) and checks.
+
+For a list, positions are grouped by element in order of first appearance,
+each group is the \code{\link[vctrs:vec_slice]{vctrs::vec_slice()}} of its element at its \code{j}s (so
+repeats are kept), and missing positions are an error. For \code{NULL} (a
+\code{subvec} with no furled vector) the result is \code{NULL}, and missing positions
+are an error.
+}
+\seealso{
+\code{\link[=sv_subslice_groups]{sv_subslice_groups()}} to group positions in a method.
 }

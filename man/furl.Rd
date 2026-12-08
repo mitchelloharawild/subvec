@@ -12,32 +12,34 @@ furl(sv, ...)
 \item{...}{Passed to \code{\link[=sv_subslice]{sv_subslice()}}.}
 }
 \value{
-A vector of the same class as \code{sv@x}, containing only the
-referenced sub-elements in the order they appear in \code{sv}.
+A furled vector of the class \code{sv_subslice()} returns for \code{sv@x}
+(usually the class of \code{sv@x}). For a \code{subvec} with no furled vector (all
+positions missing, or empty), \code{NULL}.
 }
 \description{
 \code{furl()} is the inverse of \code{\link[=unfurl]{unfurl()}}: given a \code{class_subvec}, it returns
-the internal furled vector \verb{@x} sliced and ordered to match the positions
-referenced by the \code{subvec}. Slicing is delegated to \code{\link[=sv_subslice]{sv_subslice()}}.
+the furled vector \verb{@x} sliced to the positions referenced by the \code{subvec}.
 
-Positions are grouped by the furled element they refer to, in order of
-first appearance: each group becomes one element of the result, sliced to
-the sub-elements the group refers to, in the order they appear. Positions
-of different furled elements may be interleaved (as after reordering a
-data frame), and a furled element may be reordered within itself.
+\code{furl()} only decodes the positions to the furled element (\code{i}) and the
+sub-element within it (\code{j}), and passes them to \code{\link[=sv_subslice]{sv_subslice()}} in position
+order, including missing positions. The method for the furled class decides
+how positions are grouped into elements of the result, in what order, and
+whether repeated or missing positions are allowed (see
+\code{\link[=sv_subslice_groups]{sv_subslice_groups()}} for the usual choices).
 
-Positions that can't be represented are an error: a furled element can't
-contain the same sub-element twice, so a \code{subvec} that repeats a position
-(e.g. from \code{\link[=rep]{rep()}}) can't be furled (use \code{\link[vctrs:vec_unique]{vctrs::vec_unique()}} first), and
-missing positions can't be furled (remove them first). The mapping from
-positions to elements of the result is not returned; it is determined by the
-order of first appearance of each furled element.
+For a list, positions are grouped by the furled element they refer to, in
+order of first appearance: each group becomes one element of the result,
+sliced to the sub-elements the group refers to, in the order they appear.
+Repeated positions are kept (a list element can hold a value twice) and
+missing positions are an error (remove them first, e.g. with
+\code{sv[!is.na(sv)]}).
+
+The mapping from positions to elements of the result is not returned.
 }
 \examples{
-\dontrun{
-sv <- unfurl(obj)
-furl(sv)          # returns obj, possibly sliced/reordered
-}
+sv <- unfurl(list(1:3, letters[1:2]))
+furl(sv)
+furl(sv[c(4, 2, 5, 2)])
 
 }
 \seealso{

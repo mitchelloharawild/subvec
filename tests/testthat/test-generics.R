@@ -62,10 +62,14 @@ test_that("class_list defaults handle NA indices", {
   expect_equal(sv_subindex(d, NA_integer_, 1L), as.Date(NA))
 })
 
-test_that("class_list sv_subslice slices each run", {
+test_that("class_list sv_subslice groups by first appearance", {
   lst <- list(letters[1:3], 1:2)
   expect_equal(sv_subslice(lst, c(1L, 1L, 2L), c(3L, 1L, 2L)),
                list(c("c", "a"), 2L))
+  expect_equal(sv_subslice(lst, c(2L, 1L, 2L, 1L), c(2L, 3L, 1L, 3L)),
+               list(2:1, c("c", "c")))
+  expect_error(sv_subslice(lst, c(1L, NA), c(1L, NA)), "missing")
+  expect_equal(sv_subslice(lst, integer(), integer()), list())
   sv <- unfurl(lst)
   expect_equal(furl(sv[c(2:3, 4)]), list(letters[2:3], 1L))
 })
