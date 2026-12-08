@@ -25,7 +25,14 @@
 #' [stats::median()] methods of `class_subvec` are defaults for subclasses to
 #' override: a subvec of a list computes on the elements of the list (maths
 #' and arithmetic re-wrap, as in the vecvec package; summaries act on
-#' [subvalues()]), and other furled types error.
+#' [subvalues()]), and other furled types error. The same holds for
+#' [quantile()], [weighted.mean()], [summary()], [var()], [cov()], [cor()],
+#' the `Complex` group, [is.finite()], [is.infinite()] and [is.nan()]. For a
+#' list, [is.na()] also finds missing values of its elements. Coercion
+#' ([as.double()], [as.integer()], ...) converts [subvalues()] for every
+#' furled type. [diff()] uses `-`, and [all.equal()] compares the values
+#' (lists) or the furled objects positions refer to. Operators keep `dim`,
+#' `dimnames` and names as base R does.
 #'
 #' Subsetting (`[`, [vctrs::vec_slice()]) and replacement (`[<-`) drop furled
 #' elements that are no longer referenced, so `@x` must be sliceable: with

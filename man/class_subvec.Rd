@@ -45,7 +45,14 @@ for its furled class returning it, S3 or S7 methods on it (often with
 \code{\link[stats:median]{stats::median()}} methods of \code{class_subvec} are defaults for subclasses to
 override: a subvec of a list computes on the elements of the list (maths
 and arithmetic re-wrap, as in the vecvec package; summaries act on
-\code{\link[=subvalues]{subvalues()}}), and other furled types error.
+\code{\link[=subvalues]{subvalues()}}), and other furled types error. The same holds for
+\code{\link[=quantile]{quantile()}}, \code{\link[=weighted.mean]{weighted.mean()}}, \code{\link[=summary]{summary()}}, \code{\link[=var]{var()}}, \code{\link[=cov]{cov()}}, \code{\link[=cor]{cor()}},
+the \code{Complex} group, \code{\link[=is.finite]{is.finite()}}, \code{\link[=is.infinite]{is.infinite()}} and \code{\link[=is.nan]{is.nan()}}. For a
+list, \code{\link[=is.na]{is.na()}} also finds missing values of its elements. Coercion
+(\code{\link[=as.double]{as.double()}}, \code{\link[=as.integer]{as.integer()}}, ...) converts \code{\link[=subvalues]{subvalues()}} for every
+furled type. \code{\link[=diff]{diff()}} uses \code{-}, and \code{\link[=all.equal]{all.equal()}} compares the values
+(lists) or the furled objects positions refer to. Operators keep \code{dim},
+\code{dimnames} and names as base R does.
 
 Subsetting (\code{[}, \code{\link[vctrs:vec_slice]{vctrs::vec_slice()}}) and replacement (\verb{[<-}) drop furled
 elements that are no longer referenced, so \verb{@x} must be sliceable: with

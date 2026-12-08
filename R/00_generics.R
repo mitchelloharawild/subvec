@@ -411,10 +411,11 @@ method(sv_subequal, class_list) <- function(x, i, j, ...) {
     }
   }
 
-  # Missing positions and values are missing in every column.
+  # Missing positions and values are missing in every column. A missing double
+  # keeps its value, so NA and NaN differ (as in vctrs).
   miss <- !known
   type[miss] <- NA_integer_
-  num[miss] <- NA_real_
+  num[miss & !is.na(num)] <- NA_real_
   chr[miss] <- NA_character_
   obj[miss] <- list(NULL)
   data_frame(type = type, num = num, chr = chr, obj = obj)

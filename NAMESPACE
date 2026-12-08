@@ -3,10 +3,16 @@
 S3method("[<-","subvec::subvec")
 S3method("[[<-","subvec::subvec")
 S3method("length<-","subvec::subvec")
+S3method(Complex,"subvec::subvec")
 S3method(Math,"subvec::subvec")
 S3method(Ops,"subvec::subvec")
 S3method(Summary,"subvec::subvec")
 S3method(aperm,"subvec::subvec")
+S3method(as.complex,"subvec::subvec")
+S3method(as.double,"subvec::subvec")
+S3method(as.integer,"subvec::subvec")
+S3method(as.logical,"subvec::subvec")
+S3method(as.raw,"subvec::subvec")
 S3method(as.vector,"subvec::subvec")
 S3method(cbind,"subvec::subvec")
 S3method(makepredictcall,"subvec::subvec")
@@ -15,6 +21,8 @@ S3method(median,"subvec::subvec")
 S3method(rbind,"subvec::subvec")
 S3method(t,"subvec::subvec")
 export(class_subvec)
+export(cor)
+export(cov)
 export(furl)
 export(is_subvec)
 export(subvalues)
@@ -36,10 +44,14 @@ export(sv_subslice_groups)
 export(sv_widths)
 export(sv_wrap)
 export(unfurl)
+export(var)
 import(S7)
 import(vctrs)
 importFrom(rlang,"%||%")
 importFrom(stats,
   makepredictcall,
-  median
+  median,
+  na.fail,
+  quantile,
+  weighted.mean
 )

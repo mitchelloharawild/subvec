@@ -11,13 +11,12 @@ method(format, class_subvec) <- function(x, ...) {
   ok <- which(!is.na(at$i))
   if (length(ok)) out[ok] <- sv_subformat(sv_get_x(x), at$i[ok], at$j[ok], ...)
   # Keep the layout (dim, dimnames and names), as format() does for vectors.
-  layout <- attributes(x)
-  attributes(out) <- layout[names(layout) %in% sv_layout_attrs]
-  out
+  sv_with_index_layout(out, x)
 }
 
 method(print, class_subvec) <- function(x, max = getOption("max.print"), ...) {
-  furled_cls <- if (!is.null(x@x)) class(x@x)[1L] else "?"
+  furled <- sv_get_x(x)
+  furled_cls <- if (!is.null(furled)) class(furled)[1L] else "?"
   n <- length(x)
   d <- dim(x)
   cat(sprintf("<subvec<%s>[%s]>\n", furled_cls, paste0(d %||% n, collapse = ",")))
@@ -79,15 +78,18 @@ method(`[[`, class_subvec) <- function(x, i, ...) {
 # ------------------------------------------------------------------------------
 # Missing values, coercion and repetition
 # ------------------------------------------------------------------------------
-# A position is missing when its index is NA (the furled values themselves
-# aren't inspected, which would need materialising them).
-method(is.na, class_subvec) <- function(x) is.na(sv_index(x))
-method(anyNA, class_subvec) <- function(x, recursive = FALSE) {
-  anyNA(sv_index_bare(x))
-}
+# is.na() and anyNA() are in R/predicates.R.
 
+# The values of a list as strings (as vecvec), otherwise the formatted
+# positions; missing positions are NA.
 method(as.character, class_subvec) <- function(x, ...) {
-  out <- format(x)
+  out <- if (sv_is_list(x)) {
+    # Element by element, so lists of values of different types work.
+    out <- sv_apply(x, function(furled) lapply(furled, as.character), .part = sv_part_index)
+    as.character(out)
+  } else {
+    format(x)
+  }
   attributes(out) <- NULL
   out
 }

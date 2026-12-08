@@ -44,6 +44,18 @@ sv_abort_compute <- function(generic, x) {
 `Ops.subvec::subvec` <- function(e1, e2) {
   generic <- .Generic
 
+  # Compute on vectors, and give the result the layout (dim, dimnames, names)
+  # base R would: see sv_ops_layout().
+  if (missing(e2)) {
+    return(sv_ops_layout(sv_ops_compute(generic, sv_flatten(e1)), e1))
+  }
+  res <- sv_ops_compute(generic, sv_flatten(e1), sv_flatten(e2))
+  sv_ops_layout(res, e1, e2)
+}
+
+# The result of `generic` on subvecs without dim, dimnames and names.
+sv_ops_compute <- function(generic, e1, e2) {
+
   # Comparisons, for any furled type. A subvec and another vector are cast as
   # vctrs combines them: if sv_wrap() wraps the other vector, it's a subvec
   # (and compares as one below); otherwise both are compared as values of
@@ -137,6 +149,18 @@ sv_abort_compute <- function(generic, x) {
   do.call(generic, base::c(args, list(na.rm = na.rm)))
 }
 
+# Re(), Im(), Mod(), Arg() and Conj() of the values of a list subvec, computed
+# once on each element (as vecvec, the result is a vector of values, keeping
+# dim, dimnames and names).
+#' @method Complex subvec::subvec
+#' @export
+`Complex.subvec::subvec` <- function(z) {
+  generic <- .Generic
+  if (!sv_is_list(z)) sv_abort_compute(generic, z)
+  out <- sv_apply(z, function(x) lapply(x, generic), .part = sv_part_index)
+  sv_with_index_layout(out, z)
+}
+
 #' @method mean subvec::subvec
 #' @export
 `mean.subvec::subvec` <- function(x, ...) {
@@ -150,4 +174,26 @@ sv_abort_compute <- function(generic, x) {
 `median.subvec::subvec` <- function(x, na.rm = FALSE, ...) {
   if (!sv_is_list(x)) sv_abort_compute("median", x)
   stats::median(subvalues(x), na.rm = na.rm, ...)
+}
+
+# The layout of the result of an operator, as base R gives it: the dim and
+# dimnames of an array operand (both must match when both are arrays),
+# otherwise the names of the first operand of the size of the result, or of the
+# second.
+sv_ops_layout <- function(res, e1, e2 = NULL) {
+  n <- length(res)
+  d1 <- dim(e1)
+  d2 <- dim(e2)
+  if (!is.null(d1) && !is.null(d2) && !identical(as.integer(d1), as.integer(d2))) {
+    cli::cli_abort("Can't compute on non-conformable arrays (dimensions {d1} and {d2}).", call = NULL)
+  }
+  src <- if (!is.null(d1) && length(e1) == n) e1 else if (!is.null(d2) && length(e2) == n) e2
+  if (!is.null(src)) {
+    dim(res) <- dim(src)
+    dimnames(res) <- dimnames(src)
+    return(res)
+  }
+  nms <- if (length(e1) == n && !is.null(names(e1))) names(e1) else if (length(e2) == n) names(e2)
+  if (!is.null(nms)) names(res) <- nms
+  res
 }

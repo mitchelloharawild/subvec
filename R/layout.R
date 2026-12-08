@@ -45,6 +45,19 @@ sv_index <- function(sv) {
   sv
 }
 
+# The layout attributes (dim, dimnames, names) of a subvec, as a list.
+sv_layout <- function(sv) {
+  at <- attributes(sv)
+  at[names(at) %in% sv_layout_attrs]
+}
+
+# `value` (a vector of the size of `sv`, without attributes) with the layout of
+# `sv`, as base R keeps dim, dimnames and names in format(), is.na(), ...
+sv_with_index_layout <- function(value, sv) {
+  attributes(value) <- sv_layout(sv)
+  value
+}
+
 # The index of a subvec as a bare integer vector.
 sv_index_bare <- function(sv) {
   attributes(sv) <- NULL

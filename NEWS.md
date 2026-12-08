@@ -1,5 +1,31 @@
 # subvec 0.0.0.9000
 
+* Subvecs of lists match the vecvec package for predicates, coercion,
+  statistics, `diff()` and `all.equal()`:
+  * `is.na()` and `anyNA()` also find missing values in the elements of a list
+    (other furled types still only look at the index), and `is.finite()`,
+    `is.infinite()` and `is.nan()` compute on the elements (erroring for other
+    furled types). They keep `dim`, `dimnames` and names. `na.fail()` and
+    `na.omit()` use them.
+  * `as.logical()`, `as.integer()`, `as.double()` / `as.numeric()`,
+    `as.complex()`, `as.raw()`, `as.Date()`, `as.POSIXct()` and
+    `as.POSIXlt()` convert the values of the sub-elements (`subvalues()`), for
+    every furled type, rather than the index (so `stats::sd()` works too).
+    `as.character()` of a list converts its values. `as.data.frame()` names
+    the column after the argument.
+  * `quantile()`, `weighted.mean()` and `summary()` compute on the values of a
+    list and error for other furled types, as `mean()` and `median()` do.
+    `Re()`, `Im()`, `Mod()`, `Arg()` and `Conj()` (the `Complex` group) do too.
+  * New `var()`, `cov()` and `cor()` mask those of stats (which aren't generic
+    and would compute on the index) as S7 generics, as vecvec does.
+  * `diff()` works with `-` (so for lists), and `all.equal()` compares the
+    values of positions (lists) or the furled objects and sub-elements they
+    refer to (other types), once per combination of furled elements.
+* `Ops` keep `dim`, `dimnames` and names as base R does (e.g. `m == m` of a
+  subvec matrix is a logical matrix), and `<`, `>`, `<=` and `>=` work for
+  subvec arrays. Arrays with different dimensions error.
+* Equality of list subvecs distinguishes `NA` from `NaN` values, as vctrs does.
+
 * Subvecs can be arrays, for every furled type, since arrays only rearrange
   the index. New `sv_abind(..., along)` binds subvecs (and subvec arrays) along
   any dimension, and the new `cbind()`, `rbind()`, `t()` and `aperm()` methods
