@@ -38,8 +38,17 @@ arithmetic on it errors rather than act on the index, and modelling
 functions such as \code{\link[stats:lm]{stats::lm()}} error rather than fit on it.
 
 Subsetting (\code{[}, \code{\link[vctrs:vec_slice]{vctrs::vec_slice()}}) and replacement (\verb{[<-}) drop furled
-elements that are no longer referenced, so \verb{@x} must support
-\code{\link[vctrs:vec_slice]{vctrs::vec_slice()}} (and \code{c()} to combine furled vectors).
+elements that are no longer referenced, so \verb{@x} must be sliceable: with
+\code{\link[vctrs:vec_slice]{vctrs::vec_slice()}} when vctrs treats it as a vector, otherwise with \code{[}
+and \code{length()}. Furled vectors are combined with \code{\link[vctrs:vec_c]{vctrs::vec_c()}}, or their
+own \code{c()} method. A furled class that vctrs treats as a scalar needs
+\code{\link[=sv_subequal]{sv_subequal()}} and \code{\link[=sv_suborder]{sv_suborder()}} methods to compare and sort positions.
+
+The widths of \verb{@x} aren't stored: they are computed with \code{\link[=sv_widths]{sv_widths()}}
+when needed, so \code{sv_widths()} methods should be fast.
+
+A subvec whose positions are all missing (\code{NA}) needs no furled values, so
+\verb{@x} may be \code{NULL} (as from \code{\link[vctrs:vec_init]{vctrs::vec_init()}} of an untyped subvec).
 
 Replacing \verb{@x} keeps the global indices, so the new furled vector must have
 at least as many sub-elements as the largest index.

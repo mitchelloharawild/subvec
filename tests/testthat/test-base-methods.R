@@ -8,7 +8,7 @@ test_that("[ drops furled elements no longer referenced", {
   expect_equal(sub@x, new_tokens(c("ab", "pq")))
   expect_equal(format(sub), c("ab[1]", "pq[1]"))
   expect_equal(subvec:::sv_index_bare(sub), c(1L, 3L))
-  expect_equal(attr(sub, "subvec_breaks"), c(0L, 2L, 4L))
+  expect_equal(subvec:::sv_breaks(sub), c(0L, 2L, 4L))
 })
 
 test_that("[ keeps whole elements and missing indices", {

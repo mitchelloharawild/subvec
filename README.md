@@ -81,7 +81,7 @@ method(sv_subindex, class_tokens) <- function(x, i, j, ...) {
 }
 
 # Subsetting drops furled elements that are no longer referenced, so furled
-# vectors must support vctrs::vec_slice() (and c() to be combined)
+# vectors must be sliceable with vctrs::vec_slice() or `[` (and combine with c())
 method(`[`, class_tokens) <- function(x, i, ...) class_tokens(S7_data(x)[i])
 method(c, class_tokens) <- function(..., recursive = FALSE) {
   class_tokens(do.call(base::c, lapply(list(...), S7_data)))

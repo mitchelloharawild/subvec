@@ -91,14 +91,13 @@ method(c, class_subvec) <- function(..., recursive = FALSE) {
   dots <- lapply(dots, vec_cast, to = ptype)
 
   # Combine furled vectors, and offset each subvec's global indices by the
-  # total width of the preceding furled vectors. The cached breaks are reused,
-  # so sv_widths() isn't called.
+  # total width of the preceding furled vectors.
   out <- sv_combine_sources(lapply(dots, sv_get_x), lapply(dots, sv_breaks))
   idx <- unlist(
     .mapply(function(d, off) sv_index_bare(d) + off, list(dots, out$offsets), NULL)
   )
 
-  sv_rebuild(ptype, out$x, as.integer(idx), out$breaks)
+  sv_rebuild(ptype, out$x, as.integer(idx))
 }
 
 # ------------------------------------------------------------------------------

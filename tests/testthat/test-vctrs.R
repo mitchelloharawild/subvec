@@ -20,7 +20,7 @@ test_that("vec_proxy produces a data frame with x and idx columns", {
   proxy <- vctrs::vec_proxy(sv)
 
   expect_true(is.data.frame(proxy))
-  expect_named(proxy, c("x", "breaks", "i"))
+  expect_named(proxy, c("x", "i"))
   expect_equal(proxy$i, 1:5)
   expect_identical(proxy$x[[1L]], sv@x)
 })

@@ -21,7 +21,6 @@ Given a \code{class_subvec} object, returns a list with:
 }
 }
 \details{
-Uses the cumulative widths cached on the subvec, so \code{\link[=sv_widths]{sv_widths()}} isn't
-called again.
+Computes the cumulative widths of \verb{@x} with \code{\link[=sv_widths]{sv_widths()}}.
 }
 \keyword{internal}

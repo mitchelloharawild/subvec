@@ -32,6 +32,10 @@ their furled element (e.g. the marginals of a multivariate distribution), so
 their values aren't compared: the variates of an independent multivariate
 normal are different even when their marginals are equal.
 
+The default needs the vctrs equality proxy of \code{x}, so it errors for a furled
+class that vctrs treats as a scalar (e.g. one with only \code{[} and \code{length()}
+methods): implement a method for such a class.
+
 For a list, sub-elements are independent values (as in the vecvec package),
 so positions are equal when their values are equal. Values of different
 types (by \code{\link[vctrs:vec_ptype]{vctrs::vec_ptype()}}) are never equal.

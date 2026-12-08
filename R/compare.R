@@ -34,9 +34,38 @@ sv_proxy_identity <- function(x, proxy_fn, ...) {
     # No furled vector, so every position is missing.
     vec_init(logical(), length(at$i))
   } else {
-    vec_slice(sv_bare_proxy(proxy_fn(furled, ...)), at$i)
+    vec_slice(sv_furled_proxy(furled, proxy_fn, "compare", ...), at$i)
   }
   data_frame(x = el, j = at$j, .name_repair = "minimal")
+}
+
+# The vctrs proxy (from `proxy_fn`) of a furled vector, without classes (see
+# sv_bare_proxy()), for the default equality and order proxies of positions.
+# vctrs has no proxy for a furled vector it treats as a scalar (one that only
+# has `[` and `length()`), so its class must say how to compare positions.
+#
+# @param what What is being done, for the error: "compare", "order" or "match".
+# @param generic The subvec generic a furled class can implement instead.
+sv_furled_proxy <- function(x, proxy_fn, what, ..., generic = NULL) {
+  if (!obj_is_vector(x)) {
+    cls <- class(x)[[1L]]
+    hint <- if (is.null(generic)) {
+      "Give {.cls {cls}} a {.fn vctrs::vec_proxy} method, so vctrs treats it as a vector."
+    } else {
+      "Define a {.fn subvec::{generic}} method for {.cls {cls}}, or give it a \\
+        {.fn vctrs::vec_proxy} method so vctrs treats it as a vector."
+    }
+    cli::cli_abort(
+      c(
+        "Can't {what} positions of a {.cls subvec} of {.cls {cls}}.",
+        "i" = "By default, positions are identified by their furled elements, \\
+          and vctrs treats {.cls {cls}} as a scalar, not a vector.",
+        "i" = hint
+      ),
+      call = NULL
+    )
+  }
+  sv_bare_proxy(proxy_fn(x, ...))
 }
 
 # A proxy without the classes of its atomic vectors, which vctrs would

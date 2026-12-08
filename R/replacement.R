@@ -55,7 +55,7 @@ sv_as_value <- function(value) {
   attributes(bare) <- NULL
   cmp <- sv_compact(new_x, bare, new_breaks)
   attributes(cmp$idx) <- attributes(idx)[names(attributes(idx)) %in% sv_layout_attrs]
-  sv_rebuild(x, cmp$x, cmp$idx, cmp$breaks)
+  sv_rebuild(x, cmp$x, cmp$idx)
 }
 
 #' @method [[<- subvec::subvec

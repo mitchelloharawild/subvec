@@ -8,16 +8,15 @@
 #
 # * x: the furled vector of the subvec the row came from (every row of one
 #   subvec refers to the same object, so this is cheap).
-# * breaks: its cached breaks (see sv_breaks()), so restoring never calls
-#   sv_widths().
 # * i: the global index of the position into that furled vector.
 #
 # vctrs slices and combines these rows (after casting all subvecs to their
 # common type, which casts their furled vectors to a common furled type), so
 # restoring groups rows by the furled vector they refer to, offsets the indices
 # of each group past the furled vectors of earlier groups, and combines those
-# furled vectors. Rows initialised by vctrs (e.g. with vec_init()) hold NULL in
-# `x` and `breaks` and NA in `i`.
+# furled vectors. The widths of each distinct furled vector are computed once,
+# when restoring. Rows initialised by vctrs (e.g. with vec_init()) hold NULL in
+# `x` and NA in `i`.
 
 method(vec_proxy, class_subvec) <- function(x, ...) {
   i <- sv_index_bare(x)
@@ -25,7 +24,6 @@ method(vec_proxy, class_subvec) <- function(x, ...) {
   new_data_frame(
     list(
       x = rep(list(sv_get_x(x)), n),
-      breaks = rep(list(sv_breaks(x)), n),
       i = i
     ),
     n = n
@@ -51,20 +49,17 @@ method(vec_restore, class_subvec) <- function(x, to, ...) {
   has_x <- !vapply(furled, is.null, logical(1L))
   if (!any(has_x)) {
     # Missing positions only: keep the furled type of `to`.
-    return(sv_rebuild(to, sv_furled_ptype(to), idx, 0L))
+    return(sv_rebuild(to, sv_furled_ptype(to), idx))
   }
 
-  breaks <- x$breaks[first]
-  for (g in which(has_x)) {
-    breaks[[g]] <- breaks[[g]] %||% sv_compute_breaks(furled[[g]])
-  }
-  out <- sv_combine_sources(furled[has_x], breaks[has_x])
+  breaks <- lapply(furled[has_x], sv_compute_breaks)
+  out <- sv_combine_sources(furled[has_x], breaks)
   offset <- rep(0L, length(furled))
   offset[has_x] <- out$offsets
   idx <- idx + offset[grp]
 
   cmp <- sv_compact(out$x, idx, out$breaks)
-  sv_rebuild(to, cmp$x, cmp$idx, cmp$breaks)
+  sv_rebuild(to, cmp$x, cmp$idx)
 }
 
 # Combine furled vectors (with their breaks) for a combined subvec. The indices
@@ -108,30 +103,34 @@ method(vec_ptype_abbr, class_subvec) <- function(x, ...) {
 # The zero-length prototype of the furled vector of a subvec (NULL if none).
 sv_furled_ptype <- function(x) {
   furled <- sv_get_x(x)
-  if (is.null(furled)) NULL else vec_slice(furled, 0L)
+  if (is.null(furled)) NULL else sv_slice(furled, 0L)
 }
 
 # A zero-length subvec like `x`, holding the prototype of its furled vector.
 sv_ptype <- function(x) {
-  sv_rebuild(x, sv_furled_ptype(x), integer(), 0L)
+  sv_rebuild(x, sv_furled_ptype(x), integer())
 }
 
 # The common type of two furled vectors. Like vctrs' own combining, vectors of
-# the same class without vctrs methods are compatible.
+# the same class without vctrs methods (or that vctrs treats as scalars) are
+# compatible.
 sv_furled_ptype2 <- function(fx, fy, x, y, x_arg = "", y_arg = "") {
+  incompatible <- function(cnd = NULL) {
+    if (identical(class(fx), class(fy))) return(sv_slice(fx, 0L))
+    stop_incompatible_type(
+      x, y,
+      x_arg = x_arg, y_arg = y_arg,
+      details = paste0(
+        "Their furled vectors have incompatible types <",
+        vec_ptype_full(fx), "> and <", vec_ptype_full(fy), ">."
+      )
+    )
+  }
+  if (is.null(fx) || is.null(fy)) return(sv_slice(fx %||% fy, 0L))
+  if (!obj_is_vector(fx) || !obj_is_vector(fy)) return(incompatible())
   tryCatch(
     vec_ptype2(fx, fy),
-    vctrs_error_incompatible_type = function(cnd) {
-      if (identical(class(fx), class(fy))) return(vec_slice(fx, 0L))
-      stop_incompatible_type(
-        x, y,
-        x_arg = x_arg, y_arg = y_arg,
-        details = paste0(
-          "Their furled vectors have incompatible types <",
-          vec_ptype_full(fx), "> and <", vec_ptype_full(fy), ">."
-        )
-      )
-    }
+    vctrs_error_incompatible_type = incompatible
   )
 }
 
@@ -153,7 +152,7 @@ sv_ptype2 <- function(x, y, ..., x_arg = "", y_arg = "") {
     )
   }
   furled <- sv_furled_ptype2(sv_get_x(x), sv_get_x(y), x, y, x_arg, y_arg)
-  sv_rebuild(base, furled, integer(), 0L)
+  sv_rebuild(base, furled, integer())
 }
 
 #' @method vec_ptype2 subvec::subvec.subvec::subvec
@@ -178,31 +177,31 @@ sv_cast <- function(x, to, ..., x_arg = "", to_arg = "") {
   }
   fx <- sv_get_x(x)
   fto <- sv_get_x(to)
-  breaks <- sv_breaks(x)
   if (!is.null(fto)) {
-    new <- if (is.null(fx)) {
-      vec_slice(fto, 0L)
+    incompatible <- function(cnd = NULL) {
+      # Same class without vctrs methods (see sv_furled_ptype2())
+      if (identical(class(fx), class(fto))) return(fx)
+      stop_incompatible_cast(
+        x, to,
+        x_arg = x_arg, to_arg = to_arg,
+        details = paste0(
+          "Can't cast its furled vector of type <", vec_ptype_full(fx),
+          "> to <", vec_ptype_full(fto), ">."
+        )
+      )
+    }
+    fx <- if (is.null(fx)) {
+      sv_slice(fto, 0L)
+    } else if (!obj_is_vector(fx) || !obj_is_vector(fto)) {
+      incompatible()
     } else {
       tryCatch(
         vec_cast(fx, fto, x_arg = x_arg, to_arg = to_arg),
-        vctrs_error_incompatible_type = function(cnd) {
-          # Same class without vctrs methods (see sv_furled_ptype2())
-          if (identical(class(fx), class(fto))) return(fx)
-          stop_incompatible_cast(
-            x, to,
-            x_arg = x_arg, to_arg = to_arg,
-            details = paste0(
-              "Can't cast its furled vector of type <", vec_ptype_full(fx),
-              "> to <", vec_ptype_full(fto), ">."
-            )
-          )
-        }
+        vctrs_error_incompatible_type = incompatible
       )
     }
-    if (!identical(new, fx)) breaks <- sv_compute_breaks(new)
-    fx <- new
   }
-  sv_rebuild(to, fx, sv_index(x), breaks)
+  sv_rebuild(to, fx, sv_index(x))
 }
 
 # vctrs double-dispatches casts on `vec_cast.<to class>.<x class>` (see

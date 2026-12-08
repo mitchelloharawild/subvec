@@ -18,8 +18,17 @@
 #' functions such as [stats::lm()] error rather than fit on it.
 #'
 #' Subsetting (`[`, [vctrs::vec_slice()]) and replacement (`[<-`) drop furled
-#' elements that are no longer referenced, so `@x` must support
-#' [vctrs::vec_slice()] (and `c()` to combine furled vectors).
+#' elements that are no longer referenced, so `@x` must be sliceable: with
+#' [vctrs::vec_slice()] when vctrs treats it as a vector, otherwise with `[`
+#' and `length()`. Furled vectors are combined with [vctrs::vec_c()], or their
+#' own `c()` method. A furled class that vctrs treats as a scalar needs
+#' [sv_subequal()] and [sv_suborder()] methods to compare and sort positions.
+#'
+#' The widths of `@x` aren't stored: they are computed with [sv_widths()]
+#' when needed, so `sv_widths()` methods should be fast.
+#'
+#' A subvec whose positions are all missing (`NA`) needs no furled values, so
+#' `@x` may be `NULL` (as from [vctrs::vec_init()] of an untyped subvec).
 #'
 #' Replacing `@x` keeps the global indices, so the new furled vector must have
 #' at least as many sub-elements as the largest index.

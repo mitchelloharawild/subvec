@@ -28,7 +28,7 @@ test_that("vec_c() keeps the identity of positions", {
   expect_length(unique(out), 5L)
 })
 
-test_that("restoring and combining reuse the cached breaks", {
+test_that("restoring and combining compute widths once per furled vector", {
   calls <- 0L
   counted <- S7::new_class("counted_tokens", parent = class_tokens)
   method(sv_widths, counted) <- function(x, ...) {
@@ -43,9 +43,18 @@ test_that("restoring and combining reuse the cached breaks", {
   b <- unfurl(counted("pq"))
   calls <- 0L
   out <- vctrs::vec_c(a, b)
+  expect_equal(calls, 2L)
+  calls <- 0L
   out <- vctrs::vec_slice(out, c(5, 1, NA))
+  expect_equal(calls, 1L)
+  calls <- 0L
   out2 <- c(a, b)
-  expect_equal(calls, 0L)
+  expect_equal(calls, 2L)
+  # Slicing a subvec of one furled vector repeated many times (as in a data
+  # frame) computes its widths once.
+  calls <- 0L
+  vctrs::vec_c(a, a, a)
+  expect_equal(calls, 1L)
   expect_equal(format(out), c("xyz[3]", "ab[1]", NA))
   expect_equal(format(out2)[6:7], c("pq[1]", "pq[2]"))
 })

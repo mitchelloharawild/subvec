@@ -34,6 +34,10 @@ as they may not be orderable on their own (e.g. the marginals of a
 multivariate distribution). Implement a method to order positions by the
 values of sub-elements instead.
 
+The default needs the vctrs order proxy of \code{x}, so it errors for a furled
+class that vctrs treats as a scalar (e.g. one with only \code{[} and \code{length()}
+methods): implement a method for such a class.
+
 For a list, positions are ordered by the values of their sub-elements. When
 these have no common type, they are ordered by type (in order of first
 appearance) and then by value within each type.

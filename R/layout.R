@@ -8,24 +8,16 @@
 #
 # * `x`: the furled vector. This is where S7 stores the `x` property, so S7
 #   treats it as one (S7_data() drops it, and str() shows it as `@x`).
-# * `subvec_breaks`: a cache of `cumsum(c(0, sv_widths(x)))`, so that decoding
-#   indices into (i, j) pairs doesn't dispatch sv_widths() every time (see
-#   sv_breaks()).
 # * `dim`, `dimnames` and `names`, kept on the data as base R does.
 #
-# The breaks depend only on `x`, and both live in the attributes of the same
-# object. So C code that copies a vector's data and then its attributes
-# (vctrs, data.table, serialization, ...) keeps them in step, and changing the
-# index (e.g. S7_data<-, `[`) never invalidates them. Every path in this package
-# that sets `x` goes through sv_new_data() (constructor, `@x<-`, `[`, `[<-`,
-# c(), vec_restore()), which recomputes or carries over the breaks. The only
-# way to get them out of step is to bypass the property, e.g.
-# `attr(sv, "x") <- value`; a subvec without the cache (e.g. one saved by an
-# older version) recomputes it on demand.
+# The widths of the furled vector aren't stored: decoding indices into (i, j)
+# pairs computes them with sv_widths() (see sv_breaks()). A cache could get out
+# of step with `x` (e.g. when C code or other packages copy or modify
+# attributes), so each operation computes the breaks once, from `x`, and passes
+# them to the internal helpers that need them.
 
 sv_layout_attrs <- c("dim", "dimnames", "names")
 sv_x_attr <- "x"
-sv_breaks_attr <- "subvec_breaks"
 
 # Cumulative widths of a furled vector: `c(0, cumsum(sv_widths(x)))`, so element
 # `i` holds the global indices `(breaks[i] + 1):breaks[i + 1]`.
@@ -37,9 +29,10 @@ sv_compute_breaks <- function(x) {
   as.integer(cumsum(c(0L, as.integer(w))))
 }
 
-# The cached breaks of a subvec (recomputed if absent).
+# The breaks of the furled vector of a subvec. Computed (with sv_widths()) on
+# each call, so compute them once per operation and pass them on.
 sv_breaks <- function(sv) {
-  attr(sv, sv_breaks_attr, exact = TRUE) %||% sv_compute_breaks(sv_get_x(sv))
+  sv_compute_breaks(sv_get_x(sv))
 }
 
 # Total number of sub-elements in the furled vector of a subvec.
@@ -65,6 +58,18 @@ sv_locate <- function(idx, breaks) {
   list(i = i, j = as.integer(j))
 }
 
+# The size of a furled vector, and a slice of it. vctrs is used where it can
+# be, but a furled vector needn't be a vctrs vector: one that vctrs treats as a
+# scalar (e.g. a list-based S3 object without a vec_proxy() method) only needs
+# `length()` and `[`.
+sv_size <- function(x) {
+  if (obj_is_vector(x)) vec_size(x) else length(x)
+}
+
+sv_slice <- function(x, i) {
+  if (obj_is_vector(x)) vec_slice(x, i) else x[i]
+}
+
 # Combine a list of furled vectors, as c() does for subvecs (with vec_c()). NULL (the furled
 # vector of an empty prototype) is dropped, so it doesn't strip the class of
 # the others.
@@ -86,10 +91,10 @@ sv_combine_x <- function(xs) {
 # A subvec like `sv` (same class and other attributes, e.g. of subclasses) with
 # furled vector `x` and index `index`. The dim, dimnames and names of `index`
 # are used for the result. Not validated: callers build valid indices.
-sv_rebuild <- function(sv, x, index, breaks = NULL) {
+sv_rebuild <- function(sv, x, index) {
   at <- attributes(sv)
-  at <- at[!names(at) %in% c(sv_layout_attrs, sv_x_attr, sv_breaks_attr)]
-  out <- sv_new_data(x, index, breaks)
+  at <- at[!names(at) %in% c(sv_layout_attrs, sv_x_attr)]
+  out <- sv_new_data(x, index)
   attributes(out) <- c(attributes(out), at)
   out
 }
@@ -114,7 +119,7 @@ sv_compact <- function(x, idx, breaks) {
   new_breaks <- as.integer(cumsum(c(0L, widths[keep])))
   new_i <- match(i, keep)
   idx <- as.integer(idx - breaks[i] + new_breaks[new_i])
-  list(x = vec_slice(x, keep), idx = idx, breaks = new_breaks)
+  list(x = sv_slice(x, keep), idx = idx, breaks = new_breaks)
 }
 
 # Rebuild `sv` with `index` (into the same furled vector), dropping furled
@@ -125,7 +130,7 @@ sv_reindex <- function(sv, index) {
   cmp <- sv_compact(sv_get_x(sv), as.integer(bare), sv_breaks(sv))
   layout <- attributes(index)
   attributes(cmp$idx) <- layout[names(layout) %in% sv_layout_attrs]
-  sv_rebuild(sv, cmp$x, cmp$idx, cmp$breaks)
+  sv_rebuild(sv, cmp$x, cmp$idx)
 }
 
 # ------------------------------------------------------------------------------
@@ -139,13 +144,11 @@ sv_reindex <- function(sv, index) {
 
 # The data and subvec attributes for a subvec of furled vector `x` indexed by
 # `i`. The layout attributes (dim, dimnames, names) of `i` are kept.
-sv_new_data <- function(x, i, breaks = NULL) {
+sv_new_data <- function(x, i) {
   layout <- attributes(i)
-  layout <- layout[names(layout) %in% sv_layout_attrs]
+  at <- as.list(layout[names(layout) %in% sv_layout_attrs])
   i <- as.integer(i)
   attributes(i) <- NULL
-  breaks <- breaks %||% sv_compute_breaks(x)
-  at <- c(layout, list(subvec_breaks = breaks))
   if (!is.null(x)) at[[sv_x_attr]] <- x
   attributes(i) <- at
   i
@@ -171,7 +174,7 @@ sv_set_x <- function(sv, value) {
       call = NULL
     )
   }
-  sv_rebuild(sv, value, idx, breaks)
+  sv_rebuild(sv, value, idx)
 }
 
 # Validate a subvec.
@@ -180,6 +183,7 @@ sv_validate <- function(sv) {
   if (!is.integer(idx)) {
     return("the data of a subvec must be an integer index")
   }
+  # Computing the breaks also checks that `@x` has valid widths.
   total <- sv_total(sv_breaks(sv))
   valid <- idx[!is.na(idx)]
   if (length(valid) == 0L) return(NULL)

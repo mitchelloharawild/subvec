@@ -43,34 +43,40 @@ test_that("setting @x errors if it has too few sub-elements", {
   expect_equal(format(sv), c("cd[1]", "cd[2]"))
 })
 
-test_that("cumulative widths are cached and kept in step with @x", {
+test_that("widths aren't stored, only the furled vector and layout", {
   toks <- new_tokens(c("ab", "xyz"))
   sv <- subvec::unfurl(toks)
+  at <- names(attributes(sv))
+  expect_setequal(at[!startsWith(at, "_S7")], c("x", "class"))
   expect_equal(subvec:::sv_breaks(sv), c(0L, 2L, 5L))
-  expect_equal(attr(sv, "subvec_breaks"), c(0L, 2L, 5L))
 
   both <- c(sv, subvec::unfurl(new_tokens("pq")))
-  expect_equal(attr(both, "subvec_breaks"), c(0L, 2L, 5L, 7L))
+  expect_equal(subvec:::sv_breaks(both), c(0L, 2L, 5L, 7L))
 
   sliced <- vctrs::vec_slice(both, c(7L, 1L))
-  expect_equal(
-    attr(sliced, "subvec_breaks"),
-    subvec:::sv_compute_breaks(sliced@x)
-  )
+  expect_null(attr(sliced, "subvec_breaks"))
+  expect_equal(subvec:::sv_breaks(sliced), c(0L, 2L, 4L))
 })
 
-test_that("a subvec without cached widths recomputes them", {
+test_that("decoding follows changes to the attributes of @x", {
   sv <- subvec::unfurl(new_tokens(c("ab", "xyz")))
-  attr(sv, "subvec_breaks") <- NULL
-  expect_equal(format(sv), c("ab[1]", "ab[2]", "xyz[1]", "xyz[2]", "xyz[3]"))
-  expect_equal(sv[[4L]], "y")
+  # Bypassing the property (as C code copying attributes might) can't leave
+  # stale widths behind.
+  attr(sv, "x") <- new_tokens(c("xyz", "ab"))
+  expect_equal(format(sv), c("xyz[1]", "xyz[2]", "xyz[3]", "ab[1]", "ab[2]"))
 })
 
-test_that("decoding doesn't call sv_widths()", {
-  sv <- subvec::unfurl(new_tokens(c("ab", "xyz")))
-  local_mocked_bindings(sv_compute_breaks = function(x) stop("recomputed"))
-  expect_equal(subvec:::sv_decode(sv), list(i = c(1L, 1L, 2L, 2L, 2L), j = c(1:2, 1:3)))
-  expect_equal(sv[[3L]], "x")
+test_that("unfurl() doesn't compute the widths itself", {
+  calls <- 0L
+  counted <- S7::new_class("counted_tokens2", parent = class_tokens)
+  method(sv_widths, counted) <- function(x, ...) {
+    calls <<- calls + 1L
+    nchar(S7::S7_data(x))
+  }
+  sv <- subvec::unfurl(counted(c("ab", "xyz")))
+  # Once for the default index of the constructor, once in the validator.
+  expect_equal(calls, 2L)
+  expect_length(sv, 5L)
 })
 
 test_that("modelling errors rather than fitting on the index", {

@@ -4,8 +4,7 @@
 #' - `$i` — integer vector: which element of `@x` each global index maps to
 #' - `$j` — integer vector: within-element sub-index
 #'
-#' Uses the cumulative widths cached on the subvec, so [sv_widths()] isn't
-#' called again.
+#' Computes the cumulative widths of `@x` with [sv_widths()].
 #'
 #' @param sv A `class_subvec` object.
 #' @return A list with integer vectors `$i` and `$j`, both the same length as

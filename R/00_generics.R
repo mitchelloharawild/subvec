@@ -119,6 +119,10 @@ sv_list_pieces <- function(x, i, j) {
 #' multivariate distribution). Implement a method to order positions by the
 #' values of sub-elements instead.
 #'
+#' The default needs the vctrs order proxy of `x`, so it errors for a furled
+#' class that vctrs treats as a scalar (e.g. one with only `[` and `length()`
+#' methods): implement a method for such a class.
+#'
 #' For a list, positions are ordered by the values of their sub-elements. When
 #' these have no common type, they are ordered by type (in order of first
 #' appearance) and then by value within each type.
@@ -135,7 +139,7 @@ sv_list_pieces <- function(x, i, j) {
 sv_suborder <- new_generic("sv_suborder", "x", function(x, i, j, ...) S7_dispatch())
 
 method(sv_suborder, class_any) <- function(x, i, j, ...) {
-  proxy <- sv_bare_proxy(vec_proxy_order(x))
+  proxy <- sv_furled_proxy(x, vec_proxy_order, "order", generic = "sv_suborder")
   data_frame(x = vec_slice(proxy, i), j = j, .name_repair = "minimal")
 }
 
@@ -258,6 +262,10 @@ method(sv_subslice, class_list) <- function(x, i, j, ...) {
 #' their values aren't compared: the variates of an independent multivariate
 #' normal are different even when their marginals are equal.
 #'
+#' The default needs the vctrs equality proxy of `x`, so it errors for a furled
+#' class that vctrs treats as a scalar (e.g. one with only `[` and `length()`
+#' methods): implement a method for such a class.
+#'
 #' For a list, sub-elements are independent values (as in the vecvec package),
 #' so positions are equal when their values are equal. Values of different
 #' types (by [vctrs::vec_ptype()]) are never equal.
@@ -277,7 +285,7 @@ method(sv_subslice, class_list) <- function(x, i, j, ...) {
 sv_subequal <- new_generic("sv_subequal", "x", function(x, i, j, ...) S7_dispatch())
 
 method(sv_subequal, class_any) <- function(x, i, j, ...) {
-  proxy <- sv_bare_proxy(vec_proxy_equal(x, ...))
+  proxy <- sv_furled_proxy(x, vec_proxy_equal, "match", ..., generic = "sv_subequal")
   at_i <- vec_slice(proxy, i)
   # Missing positions are missing in every column.
   at_j <- j

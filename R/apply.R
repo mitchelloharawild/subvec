@@ -57,14 +57,14 @@ sv_apply <- function(x, .f, ...) {
 
   # Only the referenced furled elements are computed on, each once.
   ok <- which(!is.na(at$i))
-  k <- vec_size(furled)
+  k <- sv_size(furled)
   keep <- which(tabulate(at$i[ok], nbins = k) > 0L)
-  if (length(keep) < k) furled <- vec_slice(furled, keep)
+  if (length(keep) < k) furled <- sv_slice(furled, keep)
   i <- match(at$i[ok], keep)
   j <- at$j[ok]
 
   res <- .f(furled, ...)
-  size <- vec_size(res)
+  size <- sv_size(res)
   if (size != length(keep)) {
     cli::cli_abort(
       c(
