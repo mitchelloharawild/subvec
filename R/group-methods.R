@@ -41,6 +41,24 @@ sv_abort_compute <- function(generic, x) {
 #' @export
 `Ops.subvec::subvec` <- function(e1, e2) {
   generic <- .Generic
+
+  # A subvec and another vector: comparisons cast them as vctrs combines them.
+  # If sv_wrap() wraps the other vector, it's a subvec (and compares as one
+  # below); otherwise both are compared as values of their common type.
+  cmp_op <- generic %in% c("==", "!=", "<", ">", "<=", ">=")
+  if (cmp_op && !missing(e2) && xor(is_subvec(e1), is_subvec(e2))) {
+    ptype <- vec_ptype2(e1, e2, x_arg = "e1", y_arg = "e2")
+    if (!is_subvec(ptype)) {
+      args <- vec_cast_common(e1, e2, .to = ptype)
+      return(do.call(generic, unname(args)))
+    }
+    if (generic %in% c("==", "!=")) {
+      args <- vec_cast_common(e1, e2, .to = ptype)
+      e1 <- args[[1L]]
+      e2 <- args[[2L]]
+    }
+  }
+
   if (generic %in% c("==", "!=") && !missing(e2)) {
     eq <- vec_equal(e1, e2)
     # Missing positions compare as NA, as for base vectors

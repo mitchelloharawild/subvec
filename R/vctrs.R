@@ -135,10 +135,7 @@ sv_furled_ptype2 <- function(fx, fy, x, y, x_arg = "", y_arg = "") {
 }
 
 # The common type of two subvecs.
-sv_ptype2 <- function(x, y, ..., x_arg = "", y_arg = "") {
-  if (!is_subvec(x) || !is_subvec(y)) {
-    stop_incompatible_type(x, y, x_arg = x_arg, y_arg = y_arg)
-  }
+sv_ptype2_subvec <- function(x, y, ..., x_arg = "", y_arg = "") {
   # The more specific class, if one extends the other.
   base <- if (all(class(x) %in% class(y))) {
     y
@@ -155,9 +152,51 @@ sv_ptype2 <- function(x, y, ..., x_arg = "", y_arg = "") {
   sv_rebuild(base, furled, integer())
 }
 
-#' @method vec_ptype2 subvec::subvec.subvec::subvec
-#' @export
-`vec_ptype2.subvec::subvec.subvec::subvec` <- sv_ptype2
+# The common type of two subvecs, or of a subvec and another vector (the
+# default `f_ptype2` of sv_register()). See "Other types" below.
+sv_ptype2 <- function(x, y, ..., x_arg = "", y_arg = "") {
+  if (is_subvec(x) && is_subvec(y)) {
+    return(sv_ptype2_subvec(x, y, ..., x_arg = x_arg, y_arg = y_arg))
+  }
+  sv_first <- is_subvec(x)
+  sv <- if (sv_first) x else y
+  other <- if (sv_first) y else x
+
+  # The furled type holds the other values: the common type is a subvec.
+  wrapped <- sv_wrap_value(sv, vec_ptype(other))
+  if (!is.null(wrapped)) {
+    fsv <- sv_get_x(sv)
+    furled <- if (sv_first) {
+      sv_furled_ptype2(fsv, wrapped, x, y, x_arg, y_arg)
+    } else {
+      sv_furled_ptype2(wrapped, fsv, x, y, x_arg, y_arg)
+    }
+    return(sv_rebuild(sv, furled, integer()))
+  }
+
+  # Otherwise, the common type of the values of the sub-elements and the other
+  # values.
+  values <- sv_values_ptype(sv)
+  tryCatch(
+    if (sv_first) {
+      vec_ptype2(values, y, ..., x_arg = x_arg, y_arg = y_arg)
+    } else {
+      vec_ptype2(x, values, ..., x_arg = x_arg, y_arg = y_arg)
+    },
+    vctrs_error_incompatible_type = function(cnd) {
+      stop_incompatible_type(
+        x, y, ...,
+        x_arg = x_arg, y_arg = y_arg,
+        details = paste0(
+          "The values of the subvec have type <", vec_ptype_full(values),
+          ">, which has no common type with <", vec_ptype_full(other), ">, ",
+          "and `sv_wrap()` can't wrap <", vec_ptype_full(other),
+          "> in its furled type."
+        )
+      )
+    }
+  )
+}
 
 # ------------------------------------------------------------------------------
 # Casting
@@ -165,11 +204,6 @@ sv_ptype2 <- function(x, y, ..., x_arg = "", y_arg = "") {
 #
 # A subvec casts to a subvec type by casting its furled vector to the furled
 # type of `to` (keeping the index), and taking the class of `to`.
-#
-# There are no casts between a subvec and other types. Casting a subvec to the
-# type of its sub-elements would materialise them (e.g. the marginals of a
-# multivariate distribution) and lose what they refer to, so it is explicit:
-# see subvalues().
 
 sv_cast <- function(x, to, ..., x_arg = "", to_arg = "") {
   if (!is_subvec(x) || !is_subvec(to)) {
@@ -204,11 +238,76 @@ sv_cast <- function(x, to, ..., x_arg = "", to_arg = "") {
   sv_rebuild(to, fx, sv_index(x))
 }
 
-# vctrs double-dispatches casts on `vec_cast.<to class>.<x class>` (see
-# sv_register() for subclasses).
-#' @method vec_cast subvec::subvec.subvec::subvec
-#' @export
-`vec_cast.subvec::subvec.subvec::subvec` <- sv_cast
+# ------------------------------------------------------------------------------
+# Other types
+# ------------------------------------------------------------------------------
+#
+# How a subvec combines with other types is decided by sv_wrap(), for the
+# furled type of the subvec:
+#
+# * if it wraps the other values in the furled type (as for lists), the common
+#   type is a subvec, and the values are cast to it as a subvec with a position
+#   per value (sv_cast_to()).
+# * otherwise the common type is that of the values of the sub-elements (see
+#   subvalues()) and the other values, and the subvec is cast to it with
+#   subvalues() (sv_cast_from()). This errors when they have no common type.
+#
+# These are the defaults of sv_register(), which registers them against every
+# type vctrs has vec_ptype2() and vec_cast() methods for. A subclass can
+# replace them.
+
+# `value` in the furled type of `sv` (with sv_wrap()), or NULL if it can't
+# hold it. A subvec without a furled type (all missing) doesn't wrap anything.
+sv_wrap_value <- function(sv, value) {
+  furled <- sv_get_x(sv)
+  if (is.null(furled)) return(NULL)
+  out <- sv_wrap(furled, value)
+  if (is.null(out)) return(NULL)
+  total <- sv_total(sv_compute_breaks(out))
+  n <- vec_size(value)
+  if (total != n) {
+    cli::cli_abort(
+      c(
+        "{.fn sv_wrap} must return a furled vector with a sub-element per value.",
+        "x" = "It returned {total} sub-element{?s} for {n} value{?s}."
+      ),
+      call = NULL
+    )
+  }
+  out
+}
+
+# The type of the values of the sub-elements of a subvec, from its zero-length
+# prototype. A subvec without a furled type has values of no particular type.
+sv_values_ptype <- function(sv) {
+  if (is.null(sv_get_x(sv))) return(unspecified())
+  vec_ptype(subvalues(sv_ptype(sv)))
+}
+
+# Cast another vector to a subvec type (the default `f_cast_to` of
+# sv_register()): wrap it in the furled type of `to`, with a position per
+# value. Missing values are missing positions.
+sv_cast_to <- function(x, to, ..., x_arg = "", to_arg = "") {
+  if (is_subvec(x)) return(sv_cast(x, to, ..., x_arg = x_arg, to_arg = to_arg))
+  wrapped <- sv_wrap_value(to, x)
+  if (is.null(wrapped)) {
+    stop_incompatible_cast(
+      x, to, ...,
+      x_arg = x_arg, to_arg = to_arg,
+      details = "`sv_wrap()` can't wrap it in the furled type of the subvec."
+    )
+  }
+  idx <- seq_len(vec_size(x))
+  idx[vec_detect_missing(x)] <- NA_integer_
+  value <- sv_reindex(sv_rebuild(to, wrapped, integer()), idx)
+  sv_cast(value, to, ..., x_arg = x_arg, to_arg = to_arg)
+}
+
+# Cast a subvec to another type (the default `f_cast_from` of sv_register()):
+# the values of its sub-elements, cast to `to`.
+sv_cast_from <- function(x, to, ..., x_arg = "", to_arg = "") {
+  vec_cast(subvalues(x), to, ..., x_arg = x_arg, to_arg = to_arg)
+}
 
 #' The values of the sub-elements of a subvec
 #'
@@ -217,8 +316,9 @@ sv_cast <- function(x, to, ..., x_arg = "", to_arg = "") {
 #' these are the marginal distributions of its variates.
 #'
 #' This is lossy (the values don't keep what they're sub-elements of, such as
-#' the joint distribution of variates), so it is never done implicitly: vctrs
-#' casts and combinations with other types error instead.
+#' the joint distribution of variates). It is what a subvec becomes when it is
+#' combined with (or cast to) another type that [sv_wrap()] can't wrap in its
+#' furled type, as in `vctrs::vec_c(sv, value)`.
 #'
 #' @param x A `class_subvec` object.
 #' @param ptype Optionally, a prototype to cast the values to with

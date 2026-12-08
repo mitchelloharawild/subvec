@@ -98,7 +98,8 @@ test_that("furled vectors are cast to their common type", {
   expect_equal(vctrs::vec_equal(out, c(a, b)), rep(TRUE, 4))
 })
 
-test_that("a subvec doesn't cast to or from other types", {
+test_that("types without vctrs methods need their own registration", {
+  # sv_register() covers the types vctrs exports methods for (see test-cast.R)
   sv <- unfurl(mvn_2())
   expect_error(vctrs::vec_cast(sv, mock_norm()), class = "vctrs_error_incompatible_type")
   expect_error(vctrs::vec_cast(mock_norm(1, 1), sv), class = "vctrs_error_incompatible_type")

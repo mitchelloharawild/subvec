@@ -54,6 +54,14 @@ and \code{length()}. Furled vectors are combined with \code{\link[vctrs:vec_c]{v
 own \code{c()} method. A furled class that vctrs treats as a scalar needs
 \code{\link[=sv_subequal]{sv_subequal()}} and \code{\link[=sv_suborder]{sv_suborder()}} methods to compare and sort positions.
 
+Subvecs combine with (and are cast to and from) other types as decided by
+\code{\link[=sv_wrap]{sv_wrap()}} for the furled type: a list wraps the other values, so the
+result is a subvec; other furled types drop to the common type of the
+values of their sub-elements (\code{\link[=subvalues]{subvalues()}}) and the other values. The same
+rules apply to \verb{[<-}, \verb{[[<-}, \code{==} and the comparisons. Base \code{c()}
+dispatches on its first argument only, so \code{c(1, sv)} treats \code{sv} as its
+integer index: use \code{\link[vctrs:vec_c]{vctrs::vec_c()}} instead.
+
 The widths of \verb{@x} aren't stored: they are computed with \code{\link[=sv_widths]{sv_widths()}}
 when needed, so \code{sv_widths()} methods should be fast.
 

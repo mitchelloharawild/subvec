@@ -349,3 +349,48 @@ sv_type_id <- function(ptype) {
   sv_types$ptypes[[id]] <- ptype
   id
 }
+
+#' Wrap other values in the type of a furled vector
+#'
+#' `sv_wrap()` is an optional S7 generic that decides how a `subvec` combines
+#' with, is cast from, or is assigned values that aren't subvecs (as in
+#' [vctrs::vec_c()], `dplyr::bind_rows()`, `[<-` and `==`). It returns `value`
+#' as a furled vector of the type of `x`, or `NULL` if that type can't hold it.
+#'
+#' * When it returns a furled vector, `value` becomes a `subvec` (each value is
+#'   one position), so combining gives a `subvec`.
+#' * When it returns `NULL`, combining drops the `subvec` to the values of its
+#'   sub-elements (see [subvalues()]) and gives their common type with `value`.
+#'   This errors when there is no common type.
+#'
+#' The default returns `NULL`. For a list, `value` is wrapped as `list(value)`
+#' (a single element holding the values, as the vecvec package does), so
+#' subvecs of lists combine with anything.
+#'
+#' The furled vector returned must have one sub-element per value of `value`,
+#' in order (its [sv_widths()] must sum to `vctrs::vec_size(value)`). It is
+#' also called with zero-length prototypes, to find the common type. Values
+#' that are missing (by [vctrs::vec_detect_missing()]) become missing positions.
+#'
+#' `x` is only used for dispatch and may be a zero-length prototype. A subclass
+#' of `class_subvec` can also replace the vctrs methods (see [sv_register()]).
+#'
+#' @param x A furled vector (the `@x` slot of a `class_subvec`).
+#' @param value A vector that isn't a `subvec`.
+#' @param ... Additional arguments passed to methods.
+#'
+#' @return A furled vector of the type of `x` holding `value`, or `NULL`.
+#'
+#' @examples
+#' sv_wrap(list(), 1:3)
+#' sv_wrap(letters, "a")
+#'
+#' # Lists wrap, so combining gives a subvec
+#' vctrs::vec_c(unfurl(list(1:2)), 3)
+#'
+#' @export
+sv_wrap <- new_generic("sv_wrap", "x", function(x, value, ...) S7_dispatch())
+
+method(sv_wrap, class_any) <- function(x, value, ...) NULL
+
+method(sv_wrap, class_list) <- function(x, value, ...) list(value)

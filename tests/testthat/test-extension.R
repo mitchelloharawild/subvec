@@ -127,3 +127,41 @@ test_that("sums of variates of the same distribution use their covariance", {
   expect_equal(variance(mixed), c(6, 5))
   expect_equal(variance(v[c(1, NA)] + v[c(2, 2)]), c(6, NA))
 })
+
+# The furled class wraps numbers (as degenerate distributions) and univariate
+# normals in its own type, so the subclass combines with them as variates.
+method(sv_wrap, class_mock_jmvn) <- function(x, value, ...) {
+  if (is.numeric(value)) {
+    return(mock_jmvn(as.list(as.double(value)), rep(list(matrix(0)), length(value))))
+  }
+  if (inherits(value, "mock_norm")) {
+    mu <- vctrs::field(value, "mu")
+    sigma <- vctrs::field(value, "sigma")
+    return(mock_jmvn(as.list(mu), lapply(sigma^2, as.matrix)))
+  }
+  NULL
+}
+
+test_that("an extension decides what it wraps with sv_wrap()", {
+  v <- unfurl(mock_jmvn(list(c(1, 2)), list(matrix(c(1, .5, .5, 4), 2))))
+  for (out in list(vctrs::vec_c(v, 5), c(v, 5))) {
+    expect_true(S7::S7_inherits(out, class_variates))
+    expect_equal(mean(out), c(1, 2, 5))
+    expect_equal(variance(out), c(1, 4, 0))
+  }
+  out <- vctrs::vec_c(5, v)
+  expect_true(S7::S7_inherits(out, class_variates))
+  expect_equal(mean(out), c(5, 1, 2))
+  expect_equal(is.na(vctrs::vec_c(v, NA_real_)), c(FALSE, FALSE, TRUE))
+
+  df <- vctrs::vec_rbind(data.frame(x = 5), data.frame(x = v))
+  expect_true(S7::S7_inherits(df$x, class_variates))
+  expect_equal(mean(df$x), c(5, 1, 2))
+
+  # Types vctrs has no methods for are wrapped by [<-
+  v[2] <- mock_norm(7, 3)
+  expect_equal(mean(v), c(1, 7))
+  expect_equal(variance(v), c(1, 9))
+  expect_error(v[1] <- "a", "Can't assign")
+  expect_error(vctrs::vec_c(v, "a"), class = "vctrs_error_incompatible_type")
+})

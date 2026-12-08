@@ -176,6 +176,25 @@ sv_apply(sv[c(1, 3)], function(x) toupper(S7_data(x)), .part = function(x, i, j)
 #> [1] "A" "X"
 ```
 
+Combining a `subvec` with other types (with `vctrs::vec_c()`,
+`dplyr::bind_rows()`, `[<-` or `==`) is decided by `sv_wrap()` for the
+furled type. A list wraps other values in a new element, so the result
+is still a `subvec` (as in vecvec). Other furled types drop to the
+common type of their sub-element values and the other values:
+
+``` r
+vctrs::vec_c(sv[1:2], "q")              # tokens don't wrap: a character vector
+#> [1] "a" "b" "q"
+vctrs::vec_c(unfurl(list(1:2)), 3L)     # lists wrap: a subvec
+#> <subvec<list>[3]>
+#> [1] 1 2 3
+```
+
+Base `c()` dispatches on its first argument only, so `c(sv, "q")`
+combines as `vec_c()` does, but `c("q", sv)` treats `sv` as its integer
+index. Use `vctrs::vec_c()` when the first argument may not be a
+`subvec`.
+
 To give a furled type its own arithmetic, maths and summaries, define a
 subclass of `class_subvec`, return it from an `unfurl()` method for the
 furled class, and write methods for the subclass with `sv_apply_fn()`,

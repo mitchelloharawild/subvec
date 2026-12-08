@@ -2,18 +2,24 @@
 # Replacement
 # ------------------------------------------------------------------------------
 
-# Replacement values as a subvec: a subvec as is, and missing values of no
+# Replacement values for `x` as a subvec: a subvec as is, missing values of no
 # particular type (a bare logical vector of NAs, as vctrs treats them) as
-# missing positions.
-sv_as_value <- function(value) {
+# missing positions, and other values wrapped in the furled type of `x` when
+# sv_wrap() can (as vctrs casts them, see sv_cast_to()).
+sv_as_value <- function(value, x) {
   if (is_subvec(value)) return(value)
   if (is.logical(value) && is.null(attributes(value)) && all(is.na(value))) {
     return(class_subvec(NULL, i = rep_len(NA_integer_, length(value))))
   }
+  ptype <- sv_ptype(x)
+  if (obj_is_vector(value) && !is.null(sv_wrap_value(ptype, vec_ptype(value)))) {
+    return(sv_cast_to(value, ptype, x_arg = "value"))
+  }
   cli::cli_abort(
     c(
       "Can't assign {.obj_type_friendly {value}} to a {.cls subvec}.",
-      "i" = "Assign a subvec, e.g. made with {.fn unfurl}."
+      "i" = "Assign a subvec, e.g. made with {.fn unfurl}, or values that \\
+        {.fn sv_wrap} wraps in its furled type."
     ),
     call = NULL
   )
@@ -40,7 +46,7 @@ sv_as_value <- function(value) {
 
   # Cast the replacement to the type of `x` (checks the furled types are
   # compatible, and casts its furled vector).
-  value <- vec_cast(sv_as_value(value), sv_ptype(x), x_arg = "value")
+  value <- vec_cast(sv_as_value(value, x), sv_ptype(x), x_arg = "value")
   value_idx <- vec_recycle(sv_index_bare(value), n, x_arg = "value")
 
   x_breaks <- sv_breaks(x)

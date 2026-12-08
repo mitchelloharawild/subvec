@@ -5,6 +5,8 @@
   } else {
     S7::methods_register()
   }
+  # vctrs methods between subvecs, and with other types
+  sv_register(class_subvec)
   invisible()
 }
 

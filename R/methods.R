@@ -79,10 +79,10 @@ method(rep, class_subvec) <- function(x, ...) {
 method(c, class_subvec) <- function(..., recursive = FALSE) {
   dots <- rlang::list2(...)
   dots <- dots[!vapply(dots, is.null, logical(1L))]
+  # With other types, combine as vctrs does: see sv_wrap(). (c() dispatches on
+  # its first argument only, so c(1, sv) can't get here.)
   is_sv <- vapply(dots, is_subvec, logical(1L))
-  if (!all(is_sv)) {
-    cli::cli_abort("All arguments to {.fn c} must be {.cls subvec} objects.")
-  }
+  if (!all(is_sv)) return(vec_c(!!!dots))
 
   # The common type: subvec classes must be the same or extend one another,
   # and furled vectors must have a common type. Each is cast to it (casting

@@ -34,6 +34,14 @@
 #' own `c()` method. A furled class that vctrs treats as a scalar needs
 #' [sv_subequal()] and [sv_suborder()] methods to compare and sort positions.
 #'
+#' Subvecs combine with (and are cast to and from) other types as decided by
+#' [sv_wrap()] for the furled type: a list wraps the other values, so the
+#' result is a subvec; other furled types drop to the common type of the
+#' values of their sub-elements ([subvalues()]) and the other values. The same
+#' rules apply to `[<-`, `[[<-`, `==` and the comparisons. Base `c()`
+#' dispatches on its first argument only, so `c(1, sv)` treats `sv` as its
+#' integer index: use [vctrs::vec_c()] instead.
+#'
 #' The widths of `@x` aren't stored: they are computed with [sv_widths()]
 #' when needed, so `sv_widths()` methods should be fast.
 #'

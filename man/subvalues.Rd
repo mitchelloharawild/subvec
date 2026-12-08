@@ -24,8 +24,9 @@ these are the marginal distributions of its variates.
 }
 \details{
 This is lossy (the values don't keep what they're sub-elements of, such as
-the joint distribution of variates), so it is never done implicitly: vctrs
-casts and combinations with other types error instead.
+the joint distribution of variates). It is what a subvec becomes when it is
+combined with (or cast to) another type that \code{\link[=sv_wrap]{sv_wrap()}} can't wrap in its
+furled type, as in \code{vctrs::vec_c(sv, value)}.
 }
 \examples{
 \dontrun{

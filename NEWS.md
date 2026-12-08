@@ -1,5 +1,19 @@
 # subvec 0.0.0.9000
 
+* Subvecs combine with other types. The new optional generic `sv_wrap(x, value)`,
+  dispatched on the furled vector, returns `value` as a furled vector or
+  `NULL`. Lists wrap (`list(value)`, as vecvec does), so `vec_c(sv, value)`,
+  `vec_c(value, sv)` and `bind_rows()` give a subvec; other furled types drop
+  to the common type of `subvalues(sv)` and `value` (erroring when there is
+  none). Missing values become missing positions. `c()` calls `vec_c()` when an
+  argument isn't a subvec, `[<-` and `[[<-` accept values that `sv_wrap()`
+  wraps, and `==`, `!=`, `<`, `>`, `<=` and `>=` cast by the same rules.
+  `c(1, sv)` still acts on the index (base R dispatches on the first argument):
+  use `vec_c()`.
+* `sv_register(x, f_ptype2, f_cast_to, f_cast_from)` now has the signature of
+  `vecvec_register()` and registers against every `vec_ptype2.*` / `vec_cast.*`
+  type vctrs exports, so a subclass can replace the direction. `class_subvec`
+  itself is registered on load. The `f_cast` argument is removed.
 * `class_subvec` now has a classless S3 parent, so a subvec is no longer an
   integer: `class()` doesn't include `"integer"`, `is.numeric()` is `FALSE`, and
   `mean()`, `sum()`, arithmetic and models no longer act on the index, and
@@ -50,8 +64,6 @@
 * `furl()` groups positions by furled element (so reordering is allowed) and
   errors on repeated or missing positions.
 * Added `c()`, `rep()`, `as.character()`, `is.na()`, `names`, `dim`,
-  `unique()`, `duplicated()` and `xtfrm()` methods, and full vctrs
-  registration (`vec_ptype2()` and `vec_cast()` in both directions) in
-  `sv_register()`.
+  `unique()`, `duplicated()` and `xtfrm()` methods.
 * `R CMD check` is clean: fixed duplicate `S3method()` entries and links to a
   nonexistent `subvec()` constructor.

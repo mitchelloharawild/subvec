@@ -4,18 +4,29 @@
 \alias{sv_register}
 \title{Register vctrs methods for a subvec subclass}
 \usage{
-sv_register(x, f_ptype2 = sv_ptype2, f_cast = sv_cast)
+sv_register(
+  x,
+  f_ptype2 = sv_ptype2,
+  f_cast_to = sv_cast_to,
+  f_cast_from = sv_cast_from
+)
 }
 \arguments{
 \item{x}{An S7 class object that extends \link{class_subvec}.}
 
-\item{f_ptype2}{The \code{vec_ptype2()} method. The default checks that the
-furled vectors have a common type, and returns a zero-length subvec of the
-more specific class holding the prototype of that type.}
+\item{f_ptype2}{The \code{vec_ptype2(x, y, ...)} method between the subclass and
+other types (one of \code{x} and \code{y} is a subvec of the subclass). The default
+gives a zero-length subvec when \code{\link[=sv_wrap]{sv_wrap()}} wraps the other type, and
+otherwise the common type of the values of the sub-elements and the other
+type.}
 
-\item{f_cast}{The \code{vec_cast()} method. The default casts the furled vector of
-\code{x} to the furled type of \code{to}, and gives the result the class (and other
-properties) of \code{to}.}
+\item{f_cast_to}{The \code{vec_cast(x, to, ...)} method from other types to the
+subclass. The default wraps \code{x} with \code{\link[=sv_wrap]{sv_wrap()}} (one position per value,
+missing values become missing positions), and errors if it can't.}
+
+\item{f_cast_from}{The \code{vec_cast(x, to, ...)} method from the subclass to
+other types. The default casts the values of the sub-elements
+(\code{\link[=subvalues]{subvalues()}}) to \code{to}.}
 }
 \value{
 \code{NULL}, invisibly. Called for its side-effects.
@@ -24,22 +35,35 @@ properties) of \code{to}.}
 Call \code{sv_register()} inside your package's \code{.onLoad()} to hook a
 \code{class_subvec} subclass into vctrs. vctrs finds \code{\link[vctrs:vec_ptype2]{vctrs::vec_ptype2()}} and
 \code{\link[vctrs:vec_cast]{vctrs::vec_cast()}} methods by the first class of each argument, so a
-subclass doesn't inherit those of \code{class_subvec}. \code{sv_register()} registers:
+subclass doesn't inherit those of \code{class_subvec}. \code{sv_register()} registers,
+as \code{vecvec::vecvec_register()} does:
 }
 \details{
 \itemize{
-\item \code{vec_ptype2()} between two vectors of the subclass, and between the
-subclass and \link{class_subvec} (both ways). The common type of a subclass and
-\code{class_subvec} is the subclass.
-\item \code{vec_cast()} between two vectors of the subclass, and from the subclass to
-\link{class_subvec} and back.
+\item \code{vec_ptype2()} and \code{vec_cast()} between two vectors of the subclass, and
+between the subclass and \link{class_subvec} (both ways). The common type of a
+subclass and \code{class_subvec} is the subclass. Unrelated subclasses (neither
+extending the other) are incompatible. These methods are fixed.
+\item \code{vec_ptype2()} (with \code{f_ptype2}) in both directions between the subclass
+and every type vctrs exports \code{vec_ptype2()} methods for (logical, integer,
+double, character, factors, dates, lists, data frames, ...).
+\item \code{vec_cast()} from those types to the subclass (with \code{f_cast_to}) and from
+the subclass to them (with \code{f_cast_from}).
 }
 
-Subvecs are only combined with and cast to subvecs (see \code{\link[=subvalues]{subvalues()}}), so
-no methods are registered for other types. Unrelated subclasses (neither
-extending the other) are incompatible.
+Other types need their own methods. \code{class_subvec} itself is registered when
+subvec is loaded.
 
-\code{class_subvec} itself has these methods already.
+By default, the direction is decided by \code{\link[=sv_wrap]{sv_wrap()}} for the furled type: if
+it wraps the other values (as for lists), they become a subvec; otherwise
+the subvec drops to the values of its sub-elements (see \code{\link[=subvalues]{subvalues()}}) and
+combining gives their common type with the other values (an error if there
+is none). Pass your own functions to decide differently for a subclass.
+
+\code{vctrs::vec_c(1, sv)} follows these methods, but \code{c(1, sv)} doesn't: base R
+dispatches \code{c()} on its first argument only, so it treats \code{sv} as its
+(integer) index. Use \code{vctrs::vec_c()} when the first argument may not be a
+subvec. (\code{c(sv, 1)} calls \code{vctrs::vec_c()}.)
 }
 \examples{
 \dontrun{
@@ -48,6 +72,20 @@ class_myvec <- S7::new_class("myvec", parent = subvec::class_subvec)
 .onLoad <- function(libname, pkgname) {
   S7::methods_register()
   subvec::sv_register(class_myvec)
+}
+
+# A subclass that always drops to the values of its sub-elements
+.onLoad <- function(libname, pkgname) {
+  S7::methods_register()
+  subvec::sv_register(
+    class_myvec,
+    f_ptype2 = function(x, y, ...) {
+      if (subvec::is_subvec(x)) x <- subvec::subvalues(x)
+      if (subvec::is_subvec(y)) y <- subvec::subvalues(y)
+      vctrs::vec_ptype2(x, y, ...)
+    },
+    f_cast_to = function(x, to, ...) vctrs::stop_incompatible_cast(x, to, ...)
+  )
 }
 }
 }
