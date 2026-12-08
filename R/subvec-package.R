@@ -5,5 +5,6 @@
 #' @import vctrs
 #' @import S7
 #' @importFrom rlang %||%
+#' @useDynLib subvec, .registration = TRUE
 ## usethis namespace: end
 NULL

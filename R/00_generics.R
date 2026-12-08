@@ -78,28 +78,68 @@ sv_subindex <- new_generic("sv_subindex", "x", function(x, i, j, ...) S7_dispatc
 # vctrs "rows" of each list element (vector elements, data frame rows, ...).
 # Slicing uses vec_slice() and combining uses vec_c(), so classes are kept.
 method(sv_subindex, class_list) <- function(x, i, j, ...) {
-  pieces <- sv_list_pieces(x, i, j)
-  tryCatch(
-    vctrs::vec_c(!!!pieces),
-    vctrs_error_incompatible_type = function(cnd) {
-      # Elements of incompatible types cannot share a vector: keep each
-      # sub-element as a length-1 slice in a list.
-      pieces
-    }
-  )
+  values <- sv_list_values_at(x, i, j)
+  if (!is.null(values)) return(values)
+  # Elements of incompatible types cannot share a vector: keep each
+  # sub-element as a length-1 slice in a list.
+  sv_list_pieces(x, i, j)
 }
 
-# The sub-elements of a list at (i, j), each as a length-1 slice.
+# The values of the sub-elements of a list at (i, j), when the elements
+# referenced have a common type (otherwise NULL). Computed with one vec_c() of
+# the referenced elements and one vec_slice(), so the cost doesn't depend on
+# the number of positions per element. Missing positions are missing values
+# (of the type of the first element when none is referenced).
+sv_list_values_at <- function(x, i, j) {
+  ref <- sv_list_used(x, i)
+  used <- ref$used
+  if (length(used) == 0L) {
+    proto <- if (length(x)) .subset2(x, 1L) else logical()
+    return(vctrs::vec_slice(proto, rep_len(NA_integer_, length(i))))
+  }
+  elements <- unname(.subset(x, used))
+  flat <- tryCatch(
+    vctrs::vec_c(!!!elements),
+    vctrs_error_incompatible_type = function(cnd) NULL
+  )
+  if (is.null(flat)) return(NULL)
+  offsets <- cumsum(base::c(0L, vctrs::list_sizes(elements)))
+  vctrs::vec_slice(flat, offsets[ref$at] + j)
+}
+
+# The elements of a list that `i` refers to (`used`, in order), and the
+# position in `used` of each `i` (`at`, NA where `i` is). Counting rather than
+# hashing, as `i` is in 1:length(x).
+sv_list_used <- function(x, i) {
+  k <- length(x)
+  used <- which(tabulate(i, nbins = k) > 0L)
+  slot <- rep_len(NA_integer_, k)
+  slot[used] <- seq_along(used)
+  list(used = used, at = slot[i])
+}
+
+# The type of the element each position refers to (NA for missing positions),
+# numbered by sv_type_id(), computed once per element.
+sv_list_types_at <- function(x, i) {
+  ref <- sv_list_used(x, i)
+  ids <- vapply(ref$used, function(e) sv_type_id(vec_ptype(.subset2(x, e))), integer(1L))
+  ids[ref$at]
+}
+
+# The sub-elements of a list at (i, j), each as a length-1 slice (for elements
+# of incompatible types). Computed by type, with sv_list_values_at().
 sv_list_pieces <- function(x, i, j) {
   n <- length(i)
   pieces <- vector("list", n)
-  for (k in seq_len(n)) {
-    pieces[[k]] <- if (is.na(i[[k]])) {
-      # Unknown element: NA of the type of the first element.
-      if (length(x)) vctrs::vec_slice(x[[1L]], NA_integer_) else NA
-    } else {
-      vctrs::vec_slice(x[[i[[k]]]], j[[k]])
-    }
+  type <- sv_list_types_at(x, i)
+  for (g in unique(type[!is.na(type)])) {
+    r <- which(type == g)
+    pieces[r] <- vec_chop(sv_list_values_at(x, i[r], j[r]))
+  }
+  # Unknown elements: NA of the type of the first element.
+  miss <- which(is.na(type))
+  if (length(miss)) {
+    pieces[miss] <- list(if (length(x)) vctrs::vec_slice(.subset2(x, 1L), NA_integer_) else NA)
   }
   pieces
 }
@@ -161,23 +201,18 @@ method(sv_suborder, class_any) <- function(x, i, j, ...) {
 }
 
 method(sv_suborder, class_list) <- function(x, i, j, ...) {
-  pieces <- sv_list_pieces(x, i, j)
-  values <- tryCatch(
-    vctrs::vec_c(!!!pieces),
-    vctrs_error_incompatible_type = function(cnd) NULL
-  )
+  values <- sv_list_values_at(x, i, j)
   if (!is.null(values)) return(sv_bare_proxy(vec_proxy_order(values)))
 
   # No common type: order by type (in order of first appearance), then by value
   # within each type.
-  n <- length(pieces)
-  type <- vec_group_id(lapply(pieces, vec_ptype))
-  rank <- rep(NA_integer_, n)
-  for (g in unique(type)) {
+  type <- sv_list_types_at(x, i)
+  type <- match(type, unique(type[!is.na(type)]))
+  rank <- rep(NA_integer_, length(i))
+  for (g in unique(type[!is.na(type)])) {
     r <- which(type == g)
-    rank[r] <- vec_rank(vctrs::vec_c(!!!pieces[r]), ties = "min", incomplete = "na")
+    rank[r] <- vec_rank(sv_list_values_at(x, i[r], j[r]), ties = "min", incomplete = "na")
   }
-  type <- as.integer(type)
   type[is.na(rank)] <- NA_integer_
   data_frame(type = type, rank = rank)
 }
@@ -222,7 +257,7 @@ method(sv_subcompare, class_any) <- function(x, i, j, ...) {
 
 method(sv_subcompare, class_list) <- function(x, i, j, ...) {
   values <- tryCatch(
-    vctrs::vec_c(!!!sv_list_pieces(x, i, j)),
+    sv_list_values_at(x, i, j) %||% vctrs::vec_c(!!!sv_list_pieces(x, i, j)),
     vctrs_error_incompatible_type = function(cnd) {
       cli::cli_abort(
         c(
@@ -390,13 +425,10 @@ method(sv_subequal, class_list) <- function(x, i, j, ...) {
 
   known <- !is.na(i) & !is.na(j)
   if (any(known)) {
-    elements <- unique(i[known])
-    element_type <- rep_len(NA_integer_, length(x))
-    for (e in elements) element_type[[e]] <- sv_type_id(vec_ptype(x[[e]]))
-    row_type <- element_type[i]
+    row_type <- sv_list_types_at(x, i)
     for (g in unique(row_type[known])) {
       r <- which(known & row_type == g)
-      values <- vctrs::vec_c(!!!sv_list_pieces(x, i[r], j[r]))
+      values <- sv_list_values_at(x, i[r], j[r])
       p <- vec_proxy_equal(values, ...)
       if (is.data.frame(p) || !typeof(p) %in% c("logical", "integer", "double", "character")) {
         obj[r] <- vec_chop(p)

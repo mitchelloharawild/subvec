@@ -55,3 +55,4 @@ importFrom(stats,
   quantile,
   weighted.mean
 )
+useDynLib(subvec, .registration = TRUE)

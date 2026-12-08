@@ -72,10 +72,9 @@ sv_ops_compute <- function(generic, e1, e2) {
     }
 
     if (generic %in% c("==", "!=")) {
+      # Missing positions (and values) compare as NA, as for base vectors: their
+      # equality proxies are missing.
       eq <- vec_equal(e1, e2)
-      # Missing positions compare as NA, as for base vectors
-      args <- vec_recycle_common(e1, e2)
-      eq[is.na(args[[1L]]) | is.na(args[[2L]])] <- NA
       return(if (generic == "==") eq else !eq)
     }
 
@@ -106,16 +105,51 @@ sv_ops_compute <- function(generic, e1, e2) {
     }
   }
 
-  # Otherwise once per combination of list elements, on the values of the
-  # positions.
-  sv_mapply(
-    list(e1, e2),
-    function(x, i, j) {
-      res <- op(vec_slice(x[[1L]][[1L]], j[[1L]]), vec_slice(x[[2L]][[1L]], j[[2L]]))
-      if (bool_op) res else list(res)
-    },
-    .simplify = bool_op
-  )
+  # Otherwise on the values of the positions: see sv_list_binary().
+  sv_list_binary(op, e1, e2, bool_op)
+}
+
+# A binary operator on two list subvecs (or a list subvec and a vector, as
+# `unfurl(list(value))`). The values of a list are independent, so positions
+# are grouped by the combination of the types of their values (not of their
+# list elements, as sv_mapply() would) and `op` is called once per group on the
+# values. So the cost doesn't depend on the number of list elements. The result
+# is a subvec of a list with an element per group (or, for `&` and `|`, a
+# logical vector). Missing positions are missing in the result.
+sv_list_binary <- function(op, e1, e2, bool_op) {
+  args <- lapply(list(e1, e2), function(a) if (is_subvec(a)) a else unfurl(list(a)))
+  template <- if (is_subvec(e1)) e1 else e2
+  at <- lapply(args, function(a) {
+    loc <- sv_decode(a)
+    data_frame(i = loc$i, j = loc$j)
+  })
+  at <- vec_recycle_common(!!!at, .call = rlang::caller_env())
+  n <- vec_size(at[[1L]])
+  furled <- lapply(args, sv_get_x)
+  types <- .mapply(function(x, a) sv_list_types_at(x, a$i), list(furled, at), NULL)
+  groups <- vec_group_loc(data_frame(t1 = types[[1L]], t2 = types[[2L]]))
+  done <- which(!is.na(groups$key$t1) & !is.na(groups$key$t2))
+
+  results <- lapply(groups$loc[done], function(pos) {
+    values <- .mapply(
+      function(x, a) sv_list_values_at(x, a$i[pos], a$j[pos]),
+      list(furled, at),
+      NULL
+    )
+    res <- op(values[[1L]], values[[2L]])
+    if (bool_op) res else list(res)
+  })
+  pos <- unlist(groups$loc[done], use.names = FALSE)
+
+  if (bool_op) {
+    out <- rep(NA, n)
+    if (length(done)) out[pos] <- vec_c(!!!results)
+    return(out)
+  }
+  index <- rep(NA_integer_, n)
+  if (length(done) == 0L) return(sv_rebuild(template, NULL, index))
+  index[pos] <- seq_along(pos)
+  sv_rebuild(template, sv_combine_x(results), index)
 }
 
 #' @method Math subvec::subvec

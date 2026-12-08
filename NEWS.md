@@ -24,6 +24,11 @@
 * `Ops` keep `dim`, `dimnames` and names as base R does (e.g. `m == m` of a
   subvec matrix is a logical matrix), and `<`, `>`, `<=` and `>=` work for
   subvec arrays. Arrays with different dimensions error.
+* Faster: restoring from vctrs (`vec_slice()`, `vec_c()`, dplyr verbs) groups
+  rows by the identity of their furled vector in C (ported from vecvec), and
+  list subvecs read values, compare, sort and compute binary operators with a
+  call per type of value rather than per position or list element.
+  subvec now has compiled code.
 * Equality of list subvecs distinguishes `NA` from `NaN` values, as vctrs does.
 
 * Subvecs can be arrays, for every furled type, since arrays only rearrange

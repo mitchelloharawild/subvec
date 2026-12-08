@@ -39,9 +39,9 @@ method(vec_restore, class_subvec) <- function(x, to, ...) {
   # to compare), keeping groups in order of first appearance. Equal but
   # distinct objects are separate groups, which is still valid.
   sources <- x$x
-  addrs <- vapply(sources, rlang::obj_address, character(1L))
-  first <- which(!duplicated(addrs))
-  grp <- match(addrs, addrs[first])
+  grp <- .Call(subvec_group_identity, sources)
+  first <- attr(grp, "first", exact = TRUE)
+  attributes(grp) <- NULL
 
   # Rows without a furled vector are missing positions (e.g. from vec_init())
   # and have no sub-elements to offset past.
