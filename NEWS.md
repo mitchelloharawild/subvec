@@ -1,5 +1,22 @@
 # subvec 0.0.0.9000
 
+* Subvecs can be arrays, for every furled type, since arrays only rearrange
+  the index. New `sv_abind(..., along)` binds subvecs (and subvec arrays) along
+  any dimension, and the new `cbind()`, `rbind()`, `t()` and `aperm()` methods
+  bind and permute the index, combining the furled vectors as `c()` does.
+  Binding with other values combines them as `vctrs::vec_c()` does, following
+  `sv_wrap()`: lists wrap them into a subvec array, other furled types drop to
+  an array of the common type of their `subvalues()` and the values (erroring
+  when there is none). Base `dim<-`, `dimnames<-`, `array()`, `as.matrix()` and
+  matrix subsetting and replacement keep the subvec (`matrix()` can't: use
+  `array()`). A subclass that can't be an array overrides `dim<-`, `cbind()`
+  and `rbind()` to error.
+* `format()` keeps `dim`, `dimnames` and `names`, and a subvec array prints as
+  an array (with its dimensions in the header). `as.character()` drops them.
+* `as.vector(sv)` drops `dim`, `dimnames` and names and keeps the subvec,
+  rather than returning it unchanged; other modes convert (`"list"` as
+  `as.list()`, `"character"` as `as.character()`, others from `subvalues()`).
+  The `dim<-` and `dimnames<-` methods are removed (base R's are used).
 * `furl()` passes every position, in position order and including missing
   positions, to `sv_subslice()`, which now decides how positions are grouped
   and ordered and whether repeats and missing positions are allowed.

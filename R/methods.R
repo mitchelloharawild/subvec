@@ -10,22 +10,41 @@ method(format, class_subvec) <- function(x, ...) {
   out <- rep(NA_character_, length(at$i))
   ok <- which(!is.na(at$i))
   if (length(ok)) out[ok] <- sv_subformat(sv_get_x(x), at$i[ok], at$j[ok], ...)
+  # Keep the layout (dim, dimnames and names), as format() does for vectors.
+  layout <- attributes(x)
+  attributes(out) <- layout[names(layout) %in% sv_layout_attrs]
   out
 }
 
 method(print, class_subvec) <- function(x, max = getOption("max.print"), ...) {
   furled_cls <- if (!is.null(x@x)) class(x@x)[1L] else "?"
-  n    <- length(x)
-  cat(sprintf("<subvec<%s>[%d]>\n", furled_cls, n))
+  n <- length(x)
+  d <- dim(x)
+  cat(sprintf("<subvec<%s>[%s]>\n", furled_cls, paste0(d %||% n, collapse = ",")))
   shown <- min(n, max)
-  if (shown > 0L) {
+  if (shown == 0L) return(invisible(x))
+
+  if (is.null(d)) {
+    # Format only the positions shown.
     print(format(x[seq_len(shown)], ...), quote = FALSE)
-  }
-  if (n > max) {
-    cat(
-      "[ reached 'max' / getOption(\"max.print\") -- omitted",
-      n - max, "entries ]\n"
-    )
+    if (n > max) {
+      cat(
+        "[ reached 'max' / getOption(\"max.print\") -- omitted",
+        n - max, "entries ]\n"
+      )
+    }
+  } else if (shown < n) {
+    # An array prints by row: format only the positions of the first `shown`
+    # in that order (base print() then omits the rest).
+    by_row <- aperm(array(seq_len(n), d), base::c(2L, 1L, seq_along(d)[-(1:2)]))
+    at <- by_row[seq_len(shown)]
+    out <- character(n)
+    out[at] <- format(x[at], ...)
+    dim(out) <- d
+    dimnames(out) <- dimnames(x)
+    print(out, quote = FALSE, max = shown)
+  } else {
+    print(format(x, ...), quote = FALSE, max = max)
   }
   invisible(x)
 }
@@ -35,7 +54,8 @@ method(print, class_subvec) <- function(x, max = getOption("max.print"), ...) {
 # ------------------------------------------------------------------------------
 # Shortening drops positions (and furled elements no longer referenced);
 # lengthening adds missing (NA) positions.
-#' @rawNamespace S3method(`length<-`,"subvec::subvec")
+#' @method length<- subvec::subvec
+#' @export
 `length<-.subvec::subvec` <- function(x, value) x[seq_len(value)]
 
 # ------------------------------------------------------------------------------
@@ -66,7 +86,11 @@ method(anyNA, class_subvec) <- function(x, recursive = FALSE) {
   anyNA(sv_index_bare(x))
 }
 
-method(as.character, class_subvec) <- function(x, ...) format(x)
+method(as.character, class_subvec) <- function(x, ...) {
+  out <- format(x)
+  attributes(out) <- NULL
+  out
+}
 
 # A list of the value of each position, as `x[[k]]` gives it (from
 # sv_subindex(), called once per position). Missing positions are a missing
@@ -116,23 +140,5 @@ method(c, class_subvec) <- function(..., recursive = FALSE) {
   )
 
   sv_rebuild(ptype, out$x, as.integer(idx))
-}
-
-# ------------------------------------------------------------------------------
-# Array helpers
-# ------------------------------------------------------------------------------
-#' @rawNamespace S3method(as.vector,"subvec::subvec")
-`as.vector.subvec::subvec` <- function(x, mode = "any") x
-
-#' @rawNamespace S3method(`dim<-`,"subvec::subvec")
-`dim<-.subvec::subvec` <- function(x, value) {
-  attr(x, "dim") <- value
-  x
-}
-
-#' @rawNamespace S3method(`dimnames<-`,"subvec::subvec")
-`dimnames<-.subvec::subvec` <- function(x, value) {
-  attr(x, "dimnames") <- value
-  x
 }
 

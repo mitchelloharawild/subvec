@@ -72,6 +72,11 @@ integer index: use \code{\link[vctrs:vec_c]{vctrs::vec_c()}} instead.
 The widths of \verb{@x} aren't stored: they are computed with \code{\link[=sv_widths]{sv_widths()}}
 when needed, so \code{sv_widths()} methods should be fast.
 
+Subvecs can be arrays: \verb{dim<-}, \verb{dimnames<-}, \code{\link[=array]{array()}}, matrix
+subsetting, \code{cbind()}, \code{rbind()}, \code{\link[=t]{t()}}, \code{\link[=aperm]{aperm()}} and \code{\link[=sv_abind]{sv_abind()}}
+rearrange the index, so they work for every furled type. A subclass that
+can't be an array overrides \verb{dim<-}, \code{cbind()} and \code{rbind()} to error.
+
 A subvec whose positions are all missing (\code{NA}) needs no furled values, so
 \verb{@x} may be \code{NULL} (as from \code{\link[vctrs:vec_init]{vctrs::vec_init()}} of an untyped subvec).
 

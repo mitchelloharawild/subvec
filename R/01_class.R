@@ -52,6 +52,11 @@
 #' The widths of `@x` aren't stored: they are computed with [sv_widths()]
 #' when needed, so `sv_widths()` methods should be fast.
 #'
+#' Subvecs can be arrays: `dim<-`, `dimnames<-`, [array()], matrix
+#' subsetting, `cbind()`, `rbind()`, [t()], [aperm()] and [sv_abind()]
+#' rearrange the index, so they work for every furled type. A subclass that
+#' can't be an array overrides `dim<-`, `cbind()` and `rbind()` to error.
+#'
 #' A subvec whose positions are all missing (`NA`) needs no furled values, so
 #' `@x` may be `NULL` (as from [vctrs::vec_init()] of an untyped subvec).
 #'
