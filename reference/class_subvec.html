@@ -83,11 +83,51 @@ sub-elements of <code>@x</code>. Given the per-element widths of <code>@x</code>
 index <code>i</code> and within-element sub-index <code>j</code> are recovered on demand.</p>
 <p>The index is an implementation detail: a subvec is not numeric
 (<code><a href="https://rdrr.io/r/base/numeric.html" class="external-link">is.numeric()</a></code> is <code>FALSE</code>, and <code><a href="https://rdrr.io/r/base/class.html" class="external-link">class()</a></code> does not include <code>"integer"</code>),
-arithmetic on it errors rather than act on the index, and modelling
-functions such as <code><a href="https://rdrr.io/r/stats/lm.html" class="external-link">stats::lm()</a></code> error rather than fit on it.</p>
+arithmetic never acts on the index, and modelling functions such as
+<code><a href="https://rdrr.io/r/stats/lm.html" class="external-link">stats::lm()</a></code> error rather than fit on it.</p>
+<p>Subclasses are the extension point: a package defines
+<code>S7::new_class("variates", parent = class_subvec)</code>, an <code><a href="unfurl.html">unfurl()</a></code> method
+for its furled class returning it, S3 or S7 methods on it (often with
+<code><a href="sv_apply_fn.html">sv_apply_fn()</a></code>, <code><a href="sv_apply.html">sv_apply()</a></code> and <code><a href="sv_mapply.html">sv_mapply()</a></code>), and calls
+<code><a href="sv_register.html">sv_register()</a></code> in <code>.onLoad()</code>. The <code>Ops</code>, <code>Math</code>, <code>Summary</code>, <code><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean()</a></code> and
+<code><a href="https://rdrr.io/r/stats/median.html" class="external-link">stats::median()</a></code> methods of <code>class_subvec</code> are defaults for subclasses to
+override: a subvec of a list computes on the elements of the list (maths
+and arithmetic re-wrap, as in the vecvec package; summaries act on
+<code><a href="subvalues.html">subvalues()</a></code>), and other furled types error. The same holds for
+<code><a href="https://rdrr.io/r/stats/quantile.html" class="external-link">quantile()</a></code>, <code><a href="https://rdrr.io/r/stats/weighted.mean.html" class="external-link">weighted.mean()</a></code>, <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code>, <code><a href="masked-cor.html">var()</a></code>, <code><a href="masked-cor.html">cov()</a></code>, <code><a href="masked-cor.html">cor()</a></code>,
+the <code>Complex</code> group, <code><a href="https://rdrr.io/r/base/is.finite.html" class="external-link">is.finite()</a></code>, <code><a href="https://rdrr.io/r/base/is.finite.html" class="external-link">is.infinite()</a></code> and <code><a href="https://rdrr.io/r/base/is.finite.html" class="external-link">is.nan()</a></code>. For a
+list, <code><a href="https://rdrr.io/r/base/NA.html" class="external-link">is.na()</a></code> also finds missing values of its elements. Coercion
+(<code><a href="https://rdrr.io/r/base/double.html" class="external-link">as.double()</a></code>, <code><a href="https://rdrr.io/r/base/integer.html" class="external-link">as.integer()</a></code>, ...) converts <code><a href="subvalues.html">subvalues()</a></code> for every
+furled type. <code><a href="https://rdrr.io/r/base/diff.html" class="external-link">diff()</a></code> uses <code>-</code>, and <code><a href="https://rdrr.io/r/base/all.equal.html" class="external-link">all.equal()</a></code> compares the values
+(lists) or the furled objects positions refer to. Operators keep <code>dim</code>,
+<code>dimnames</code> and names as base R does.</p>
 <p>Subsetting (<code>[</code>, <code><a href="https://vctrs.r-lib.org/reference/vec_slice.html" class="external-link">vctrs::vec_slice()</a></code>) and replacement (<code>[&lt;-</code>) drop furled
-elements that are no longer referenced, so <code>@x</code> must support
-<code><a href="https://vctrs.r-lib.org/reference/vec_slice.html" class="external-link">vctrs::vec_slice()</a></code> (and <code><a href="https://rdrr.io/r/base/c.html" class="external-link">c()</a></code> to combine furled vectors).</p>
+elements that are no longer referenced, so <code>@x</code> must be sliceable: with
+<code><a href="https://vctrs.r-lib.org/reference/vec_slice.html" class="external-link">vctrs::vec_slice()</a></code> when vctrs treats it as a vector, otherwise with <code>[</code>
+and <code><a href="https://rdrr.io/r/base/length.html" class="external-link">length()</a></code>. Furled vectors are combined with <code><a href="https://vctrs.r-lib.org/reference/vec_c.html" class="external-link">vctrs::vec_c()</a></code>, or their
+own <code><a href="https://rdrr.io/r/base/c.html" class="external-link">c()</a></code> method. A furled class that vctrs treats as a scalar needs
+<code><a href="sv_subequal.html">sv_subequal()</a></code> and <code><a href="sv_suborder.html">sv_suborder()</a></code> methods to compare and sort positions
+(and <code><a href="sv_subcompare.html">sv_subcompare()</a></code> for <code><a href="https://vctrs.r-lib.org/reference/vec_compare.html" class="external-link">vctrs::vec_compare()</a></code>).</p>
+<p>Equality (<code>==</code>, <code><a href="https://rdrr.io/r/base/unique.html" class="external-link">unique()</a></code>, <code><a href="https://rdrr.io/r/base/match.html" class="external-link">match()</a></code>, <code>%in%</code>) compares positions with
+<code><a href="sv_subequal.html">sv_subequal()</a></code>. <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code> and <code>&gt;=</code> agree with <code><a href="https://rdrr.io/r/base/sort.html" class="external-link">sort()</a></code>: they rank the
+positions of both sides combined with <code><a href="sv_suborder.html">sv_suborder()</a></code>, and equal positions
+always have the same rank. <code><a href="https://rdrr.io/r/base/list.html" class="external-link">as.list()</a></code> gives the value of each position, as
+<code>sv[[k]]</code> does.</p>
+<p>Subvecs combine with (and are cast to and from) other types as decided by
+<code><a href="sv_wrap.html">sv_wrap()</a></code> for the furled type: a list wraps the other values, so the
+result is a subvec; other furled types drop to the common type of the
+values of their sub-elements (<code><a href="subvalues.html">subvalues()</a></code>) and the other values. The same
+rules apply to <code>[&lt;-</code>, <code>[[&lt;-</code>, <code>==</code> and the comparisons. Base <code><a href="https://rdrr.io/r/base/c.html" class="external-link">c()</a></code>
+dispatches on its first argument only, so <code>c(1, sv)</code> treats <code>sv</code> as its
+integer index: use <code><a href="https://vctrs.r-lib.org/reference/vec_c.html" class="external-link">vctrs::vec_c()</a></code> instead.</p>
+<p>The widths of <code>@x</code> aren't stored: they are computed with <code><a href="sv_widths.html">sv_widths()</a></code>
+when needed, so <code><a href="sv_widths.html">sv_widths()</a></code> methods should be fast.</p>
+<p>Subvecs can be arrays: <code>dim&lt;-</code>, <code>dimnames&lt;-</code>, <code><a href="https://rdrr.io/r/base/array.html" class="external-link">array()</a></code>, matrix
+subsetting, <code><a href="https://rdrr.io/r/base/cbind.html" class="external-link">cbind()</a></code>, <code><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind()</a></code>, <code><a href="https://rdrr.io/r/base/t.html" class="external-link">t()</a></code>, <code><a href="https://rdrr.io/r/base/aperm.html" class="external-link">aperm()</a></code> and <code><a href="sv_abind.html">sv_abind()</a></code>
+rearrange the index, so they work for every furled type. A subclass that
+can't be an array overrides <code>dim&lt;-</code>, <code><a href="https://rdrr.io/r/base/cbind.html" class="external-link">cbind()</a></code> and <code><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind()</a></code> to error.</p>
+<p>A subvec whose positions are all missing (<code>NA</code>) needs no furled values, so
+<code>@x</code> may be <code>NULL</code> (as from <code><a href="https://vctrs.r-lib.org/reference/vec_init.html" class="external-link">vctrs::vec_init()</a></code> of an untyped subvec).</p>
 <p>Replacing <code>@x</code> keeps the global indices, so the new furled vector must have
 at least as many sub-elements as the largest index.</p>
 <p>Direct construction via <code>class_subvec()</code> is intended for developers. End

@@ -89,6 +89,9 @@ of its furled element <code>i</code>, and <code>j</code>. Sub-elements are often
 their furled element (e.g. the marginals of a multivariate distribution), so
 their values aren't compared: the variates of an independent multivariate
 normal are different even when their marginals are equal.</p>
+<p>The default needs the vctrs equality proxy of <code>x</code>, so it errors for a furled
+class that vctrs treats as a scalar (e.g. one with only <code>[</code> and <code><a href="https://rdrr.io/r/base/length.html" class="external-link">length()</a></code>
+methods): implement a method for such a class.</p>
 <p>For a list, sub-elements are independent values (as in the vecvec package),
 so positions are equal when their values are equal. Values of different
 types (by <code><a href="https://vctrs.r-lib.org/reference/vec_ptype.html" class="external-link">vctrs::vec_ptype()</a></code>) are never equal.</p>

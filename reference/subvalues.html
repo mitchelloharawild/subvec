@@ -76,8 +76,9 @@ positions are missing.</p>
     <div id="details">
     <h2>Details</h2>
     <p>This is lossy (the values don't keep what they're sub-elements of, such as
-the joint distribution of variates), so it is never done implicitly: vctrs
-casts and combinations with other types error instead.</p>
+the joint distribution of variates). It is what a subvec becomes when it is
+combined with (or cast to) another type that <code><a href="sv_wrap.html">sv_wrap()</a></code> can't wrap in its
+furled type, as in <code>vctrs::vec_c(sv, value)</code>.</p>
     </div>
     <div id="see-also">
     <h2>See also</h2>
